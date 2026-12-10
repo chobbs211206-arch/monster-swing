@@ -322,48 +322,45 @@ function grab(m,victims,lost){
   }
 }
 
-// Optimized Particle System
-const PARTICLE_POOL_SIZE = 500;
-const particlePool = [];
-const particleMat = mat(0x8b0000, null, {emissive: 0x330000});
+// Punch detection function
+function checkPunches(m, victims, dt) {
+  const monsterHand = [V(...m.l), V(...m.r)];
+  const now = performance.now() / 1000;
+  for (const id in victims) {
+    if (id === st.monster) continue;
+    const v = victims[id];
+    const headPos = V(...v.head);
+    for (let hi = 0; hi < 2; hi++) {
+      const handPos = monsterHand[hi];
+      const dist = handPos.distanceTo(headPos);
+      const squeeze = m.c ? m.c[hi][2] : 0;
+      if (dist < .22 && squeeze > .7 && !(punchCooldowns[id] && punchCooldowns[id] > 0) && now - lastPunchTime > .2) {
+        lastPunchTime = now;
+        punchCooldowns[id] = .8;
+        const isHead = dist < .14;
+        playerHitCounts[id] = (playerHitCounts[id] || 0) + 1;
+        if (isHead) playerHeadHits[id] = (playerHeadHits[id] || 0) + 1;
 
-function initParticlePool() {
-  for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
-    const o = new THREE.Mesh(new THREE.SphereGeometry(0.02, 4, 4), particleMat);
-    o.visible = false;
-    scene.add(o);
-    particlePool.push({mesh: o, v: V(), life: 0, active: false});
-  }
-}
-initParticlePool();
+        const dir = headPos.clone().sub(handPos).normalize();
+        const force = isHead ? 12 : 8;
+        ragdolls.push({id, pos: headPos.clone(), vel: dir.multiplyScalar(force), angVel: V(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).multiplyScalar(4), time: isHead ? 0 : 3, headExploded: isHead && playerHeadHits[id] >= 3, dead: playerHitCounts[id] >= 3 || (isHead && playerHeadHits[id] >= 3)});
 
-function spawnParticle(pos, vel, life, mat=bloodMat) {
-  const p = particlePool.find(p => !p.active);
-  if (!p) return;
-  p.active = true;
-  p.mesh.visible = true;
-  p.mesh.material = mat;
-  p.mesh.position.copy(pos);
-  p.v.copy(vel);
-  p.life = life;
-}
+        if (playerHitCounts[id] >= 3 || (isHead && playerHeadHits[id] >= 3)) {
+          st.alive = st.alive.filter(i => i !== id);
+        }
 
-// Update Particles (in effects)
-function updateParticles(dt) {
-  for (const p of particlePool) {
-    if (!p.active) continue;
-    p.mesh.userData.vel = p.v; // temporary
-    p.v.y -= 9.8 * dt;
-    p.mesh.position.addScaledVector(p.v, dt);
-    p.life -= dt;
-    if (p.mesh.position.y < 0.1 || p.life <= 0) {
-      p.active = false;
-      p.mesh.visible = false;
-      if (p.mesh.position.y < 0.1) spawnBloodDecal(p.mesh.position.clone(), V(0, 1, 0), 0.1);
+        if (isHead && playerHeadHits[id] >= 3) {
+          goreSound('head_explode');
+          spawnHeadExplosion(headPos, V());
+        } else {
+          goreSound('punch_impact');
+        }
+        goreSound('meat_thud');
+      }
     }
+    if (punchCooldowns[id] > 0) punchCooldowns[id] -= dt || .016;
   }
 }
-
 
 function rules(dt){
   const ids=Object.keys(poses);
@@ -636,7 +633,7 @@ const dp={head:[200,1.3,-2],q:[0,1,0,0],l:[200.5,.7,-2],r:[199.5,.7,-2],lq:idle,
 const bloodMat=mat(0x8b0000,null,{emissive:0x330000}), goreMat=mat(0x5a1a1a,null,{emissive:0x2a0a0a}), brainMat=mat(0x8b4513,null,{emissive:0x331a0a}), boneMat=mat(0xffffff,null,{emissive:0x444444}), eyeMat=mat(0x000000,null,{emissive:0x111111});
 const pulls=[], stretchLines=[], punchBlood=[];
 
-// Stretch visualization during ripping
+// Stretch visualization during ripping - elongates the actual limb
 let stretchSoundPlayed=false;
 function updateStretchVisuals(dt){
   if(held&&tear){
@@ -649,6 +646,17 @@ function updateStretchVisuals(dt){
     else targetPos=V(...victim[tear.part]);
     const stretch=handPos.distanceTo(targetPos);
     stretchLines.push({start:targetPos.clone(),end:handPos.clone(),stretch,t:.3});
+
+    // Visually stretch the victim's actual limb/head toward the monster hand
+    const vAvatar = held.id === myId ? me : others[held.id];
+    if(vAvatar){
+      if(tear.part === 'l') { vAvatar.l.position.lerp(handPos, 0.5); }
+      else if(tear.part === 'r') { vAvatar.r.position.lerp(handPos, 0.5); }
+      else if(tear.part === 'head') {
+        vAvatar.head.position.lerp(handPos, 0.3);
+        vAvatar.head.scale.set(1, 1 + Math.min(stretch, 1.5), 1);
+      }
+    }
     if(!stretchSoundPlayed){goreSound('wet_tear'); stretchSoundPlayed=true;}
   } else stretchSoundPlayed=false;
   for(let i=stretchLines.length-1;i>=0;i--){
@@ -666,68 +674,40 @@ function spawnBloodDecal(pos,normal,size=.3){
   decal.lookAt(pos.clone().add(normal));
   decal.rotateZ(Math.random()*6.28);
   scene.add(decal);
-  bloodPools.push({mesh:decal,life:120+Math.random()*60}); // lasts 2-3 minutes
+  bloodPools.push({mesh:decal,life:120+Math.random()*60});
 }
 
-// Punch blood spray - low lag
+// Punch blood spray - decals only (no physical liquid blood spheres)
 function spawnPunchBlood(pos,vel,isHead){
-  const count=isHead?15:8;
-  for(let i=0;i<count;i++){
-    const ang=Math.random()*6.28, spd=2+Math.random()*3;
-    const o=ball(scene,.008+Math.random()*.012,bloodMat);
-    o.position.copy(pos);
-    const dir=vel.length()>0?vel.clone().normalize():V(Math.cos(ang),Math.random()*.3+.5,Math.sin(ang));
-    o.userData.v=dir.multiplyScalar(spd);
-    o.userData.life=1.2+Math.random()*1;
-    o.userData.slow=0.96;
-    punchBlood.push(o);
-  }
-  spawnBloodDecal(pos.add(V(0,-.3,0)),V(0,1,0),.15+Math.random()*.1);
+  spawnBloodDecal(pos.add(V(0,-.3,0)),V(0,1,0),.25+Math.random()*.15);
 }
 
-// Head explosion - limited particles
 function spawnHeadExplosion(pos,vel){
   goreSound('head_explode');
-  const count=20;
-  for(let i=0;i<count;i++){
-    const ang=Math.random()*6.28, spd=2+Math.random()*4;
-    const o=ball(scene,.015+Math.random()*.025,bloodMat);
-    o.position.copy(pos);
-    const dir=vel.length()>0?vel.clone().normalize():V(Math.cos(ang)*spd,Math.random()*4+2,Math.sin(ang)*spd);
-    o.userData.v=dir;
-    o.userData.life=2+Math.random()*1.5;
-    o.userData.slow=0.95;
-    punchBlood.push(o);
-  }
-  for(let i=0;i<3;i++){
+  for(let i=0;i<4;i++){
     const o=ball(scene,.02+Math.random()*.03,boneMat);
     o.position.copy(pos);
-    o.userData.v=V(Math.random()*3,Math.random()*2+1,Math.random()*3);
+    o.userData.v=V(Math.random()*3-1.5,Math.random()*2+1,Math.random()*3-1.5);
     o.userData.rot=V(Math.random()-0.3,Math.random()-0.3,Math.random()-0.3);
     o.userData.life=3;
     o.userData.isBone=true;
     punchBlood.push(o);
   }
-  spawnBloodDecal(pos.add(V(0,-.3,0)),V(0,1,0),.4);
+  spawnBloodDecal(pos.add(V(0,-.3,0)),V(0,1,0),.5);
 }
 
-// Limb rip with stretching - optimized
+// Limb rip with stretching - no liquid blood spheres
 function pull(r,a,puller){
   if(!a) return;
   const src=r.part==='head'?a.head:r.part==='half'?a.torso:a[r.part];
   const piece=src.clone(); piece.visible=true;
   piece.traverse(o=>{if(o.material){o.material=o.material.clone();o.material.transparent=false;o.material.opacity=1;o.material.emissive=new THREE.Color(0x330000);}});
   scene.add(piece);
-  // Minimal blood spray
-  const bloodCount=st.monster===myId?12:8;
-  const blood=Array.from({length:bloodCount},()=>{const o=ball(scene,.012+Math.random()*.018,bloodMat);o.position.copy(src.position);const ang=Math.random()*6.28,spd=2+Math.random()*4;o.userData.v=V(Math.cos(ang)*spd,Math.random()*3+1,Math.sin(ang)*spd);o.userData.life=1.5;o.userData.slow=0.97;return o;});
-  // Limited meat chunks
-  const chunksCount=8;
-  const chunks=Array.from({length:chunksCount},()=>{const o=ball(scene,.025+Math.random()*.035,goreMat);o.position.copy(src.position);o.userData.v=V(Math.random()*3-1.5,Math.random()*2+0.5,Math.random()*3-1.5);o.userData.rot=V(Math.random()-0.3,Math.random()-0.3,Math.random()-0.3);o.userData.life=2.5;o.userData.slow=0.98;return o;});
-  // Fewer tendons
-  const stringsCount=16;
+  // Tendons only
+  const stringsCount=12;
   const strings=Array.from({length:stringsCount},()=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,1,4),goreMat);scene.add(o);return o;});
-  pulls.push({piece,strings,blood,chunks,from:src.position.clone(),puller,i:r.i,t:3,part:r.part,stretch:r.stretch||0});
+  pulls.push({piece,strings,blood:[],chunks:[],from:src.position.clone(),puller,i:r.i,t:2.5,part:r.part,stretch:r.stretch||0});
+  spawnBloodDecal(src.position.clone().add(V(0,-.5,0)),V(0,1,0),.4);
   goreSound('bone_snap');
 }
 
