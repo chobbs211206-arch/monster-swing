@@ -91,7 +91,7 @@ for(const [x,z] of[[10,10],[-12,14],[14,-16],[-15,-13],[0,30]]){
   pads.push(V(x,.9,z));
 }
 shape(new THREE.SphereGeometry(4,16,12),new THREE.MeshBasicMaterial({color:0xfff1c9,fog:false}),-50,55,-80);
-scene.background=new THREE.Color(0x14233d); scene.fog=new THREE.Fog(0x14233d,18,75);
+scene.background=new THREE.Color(0x4a6a99); scene.fog=new THREE.Fog(0x4a6a99,18,75);
 const sun=new THREE.DirectionalLight(0xbfd4ff,.7); sun.position.set(-5,9,-6); scene.add(sun);
 
 // Avatars: gorilla and monster, with jointed fingers
@@ -158,6 +158,7 @@ function limb(o,p,q){
   o.scale.y=d.length()||.01; o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
 }
 function pose(a,p){
+  p.lq=p.lq||[0,0,0,1]; p.rq=p.rq||[0,0,0,1]; p.c=p.c||[[0,0,0],[0,0,0]];
   a.head.position.fromArray(p.head); a.head.quaternion.fromArray(p.q);
   const f=V(0,0,-1).applyQuaternion(a.head.quaternion), yaw=Math.atan2(-f.x,-f.z), s=a.head.scale.x;
   a.torso.position.copy(a.head.position); a.torso.rotation.y=yaw;
@@ -350,7 +351,7 @@ $('vr').onclick=async()=>{
 };
 
 let last=0,send=0;
-renderer.setAnimationLoop((time,frame)=>{
+function tick(time,frame){
   const dt=Math.min((time-last)/1000,.05)||.016; last=time;
   if(st.phase==='play'&&st.round!==lastRound){
     lastRound=st.round; vel.set(0,0,0);
@@ -399,7 +400,17 @@ renderer.setAnimationLoop((time,frame)=>{
       st.monster===myId?(frozen?'You are the MONSTER. Wait '+(s-120):'HUNT! '+st.alive.length+' left, '+s+'s'):
       out(myId)?'Caught. Watch until next round':(frozen?'Hide! ':'Survive! ')+Math.min(s,120)+'s');
   }
-  renderer.render(scene,camera);
+}
+// Always draw the scene, and show any game error in front of the player
+let failed='';
+renderer.setAnimationLoop((time,frame)=>{
+  try{ tick(time,frame); }catch(e){ failed=failed||e.message; }
+  if(failed){
+    say('Error: '+failed);
+    hud.position.set(0,1.5,-1).applyQuaternion(rig.quaternion).add(rig.position);
+    hud.quaternion.copy(rig.quaternion); hud.scale.setScalar(4);
+  }
+  try{ renderer.render(scene,camera); }catch(e){ $('msg').textContent='Draw error: '+e.message; }
 });
 </script>
 </body>
