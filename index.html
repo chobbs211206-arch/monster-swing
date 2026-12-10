@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monster Swing</title>
+<style>
+:root{--bg:#dcebe4;--fg:#142b26;--hot:#b4233c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#10231f;--fg:#e3f2ea;--hot:#ff6178}}
+body{margin:0;font:16px Verdana,sans-serif;background:var(--bg);color:var(--fg);overflow:hidden}
+#menu{position:fixed;top:0;left:0;padding:20px;max-width:340px;background:var(--bg)}
+h1{font:900 34px Impact,sans-serif;color:var(--hot);margin:0 0 8px}
+input,button{font:inherit;padding:10px;margin:4px 0;width:100%;box-sizing:border-box}
+</style>
+<script>addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='Game failed to load: '+(e.message||'a library was blocked');},true);</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+</head>
+<body>
+<div id="menu">
+<h1>Monster Swing</h1>
+<input id="code" placeholder="Room code, e.g. banana42" maxlength="20">
+<button id="join">Join room</button>
+<button id="vr">Enter VR</button>
+<p id="msg">Join a room, then enter VR. Roam freely until a friend joins.</p>
+</div>
+<script>
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), $=id=>document.getElementById(id);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x243b55);
+scene.fog=new THREE.Fog(0x243b55,10,45);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100);
+const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
+camera.position.y=1.6;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xcfe8ff,0x35502f,1));
+
+// Map: every box is climbable
+const boxes=[];
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function box(x,y,z,w,h,d,c){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));
+  m.position.set(x,y,z); scene.add(m);
+  boxes.push(new THREE.Box3().setFromObject(m));
+}
+box(0,-.5,0,32,1,32,0x3f6b3a);
+[[0,16,32,1],[0,-16,32,1],[16,0,1,32],[-16,0,1,32]].forEach(([x,z,w,d])=>box(x,3,z,w,6,d,0x4b4f58));
+[[-8,-8],[8,-8],[-8,8],[8,8],[0,-10],[0,10]].forEach(([x,z])=>{
+  box(x,2.5,z,1,5,1,0x7a5230); box(x,5.2,z,3,.4,3,0x2f7d4f);
+});
+[[-4,.5,0],[-5.5,1,0],[4,.6,3],[5.5,1.3,3],[0,.4,-4],[11,1,0],[-11,1.5,3]].forEach(([x,y,z])=>box(x,y,z,1.5,y*2,1.5,0x8d8f99));
+
+// Avatars
+function avatar(){
+  const g={head:new THREE.Group(),l:new THREE.Group(),r:new THREE.Group(),m:mat(0x3d3a3a)};
+  const ball=(p,s,m,y=0,z=0)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(s,12,10),m);o.position.set(0,y,z);p.add(o);return o};
+  ball(g.head,.2,g.m); ball(g.head,.22,g.m,-.38);
+  for(const x of[-.07,.07]) ball(g.head,.03,new THREE.MeshBasicMaterial({color:0xffffff}),.04,-.19).position.x=x;
+  // gorilla face and hands
+  const skin=mat(0x8d7b72), dark=mat(0x111111);
+  ball(g.head,.1,g.m,.17); ball(g.head,.12,skin,-.05,-.12).scale.set(1.2,.8,.8);
+  ball(g.head,.05,g.m,.09,-.17).scale.set(3,.7,1);
+  ball(g.head,.13,skin,-.36,-.13).scale.set(1.2,1.3,.8);
+  for(const x of[-1,1]){
+    ball(g.head,.06,skin,.04).position.x=x*.2;
+    ball(g.head,.018,dark,-.04,-.22).position.x=x*.035;
+  }
+  ball(g.l,.11,g.m); ball(g.r,.11,g.m);
+  g.all=[g.head,g.l,g.r]; scene.add(...g.all); return g;
+}
+function style(a,monster,out){
+  a.m.color.set(monster?0xc4162f:out?0x9fb4c8:0x3d3a3a);
+  a.m.transparent=out; a.m.opacity=out?.3:1;
+  a.all.forEach(o=>o.scale.setScalar(monster?1.5:1));
+}
+const me=avatar(); me.head.visible=false;
+const others={};
+
+// Wrist display (left hand)
+const cv=document.createElement('canvas'); cv.width=512; cv.height=128;
+const tex=new THREE.CanvasTexture(cv);
+const hud=new THREE.Mesh(new THREE.PlaneGeometry(.24,.06),new THREE.MeshBasicMaterial({map:tex,depthTest:false}));
+hud.renderOrder=9; scene.add(hud);
+let shown='';
+function say(t){
+  if(t===shown) return; shown=t; $('msg').textContent=t;
+  const c=cv.getContext('2d'); c.fillStyle='#10231f'; c.fillRect(0,0,512,128);
+  c.fillStyle='#fff'; c.font='bold 32px Verdana'; c.textAlign='center';
+  c.fillText(t,256,76,500); tex.needsUpdate=true;
+}
+
+// Networking: the host runs the rules and relays everyone
+let peer,hostConn,isHost=false,myId='solo',conns={},poses={};
+let st={phase:'wait',monster:null,alive:[],in:[],t:0,round:0,note:'Free roam: waiting for friends'};
+const room=()=>'mswing-'+$('code').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'');
+function connect(hosting){
+  if(room()==='mswing-') return $('msg').textContent='Type a room code first.';
+  if(peer) peer.destroy();
+  conns={}; poses={}; hostConn=null; isHost=hosting;
+  peer=hosting?new Peer(room()):new Peer();
+  const mine=peer;
+  peer.on('error',e=>{
+    if(mine!==peer) return;
+    if(hosting&&e.type==='unavailable-id') return connect(false); // room exists: join it
+    $('msg').textContent='Connection failed ('+e.type+'). Tap Join room again.';
+  });
+  peer.on('open',id=>{
+    myId=id;
+    if(hosting){ $('msg').textContent='Room open. Enter VR and share the code.'; return; }
+    hostConn=peer.connect(room());
+    hostConn.on('open',()=>$('msg').textContent='Joined. Enter VR.');
+    hostConn.on('data',d=>{st=d.st; poses=d.poses;});
+    hostConn.on('close',()=>{
+      if(mine!==peer) return;
+      st={phase:'wait',monster:null,alive:[],in:[],t:8,round:0,note:'Reconnecting'}; lastRound=0;
+      setTimeout(()=>{if(mine===peer) connect(true);},500+Math.random()*2000);
+    });
+  });
+  if(hosting) peer.on('connection',c=>{
+    if(Object.keys(conns).length>=9) return c.close();
+    conns[c.peer]=c;
+    c.on('data',d=>poses[c.peer]=d);
+    c.on('close',()=>{delete conns[c.peer];delete poses[c.peer];});
+  });
+}
+$('join').onclick=()=>connect(true);
+
+// Be the Monster rules: 8 s head start, 120 s round, monster rotates
+function rules(dt){
+  const ids=Object.keys(poses);
+  st.t-=dt;
+  if(st.phase==='wait'){
+    if(ids.length<2){st.t=8;st.note='Free roam: waiting for friends';return;}
+    st.note='Next round soon';
+    if(st.t<=0){
+      st.monster=ids[st.round++%ids.length];
+      st.in=ids; st.alive=ids.filter(i=>i!==st.monster);
+      st.phase='play'; st.t=128;
+    }
+    return;
+  }
+  st.alive=st.alive.filter(i=>poses[i]);
+  const m=poses[st.monster];
+  if(m&&st.t<120) st.alive=st.alive.filter(i=>{
+    const h=V(...poses[i].head), b=h.clone().add(V(0,-.38,0));
+    return ![m.l,m.r].some(p=>{const q=V(...p);return q.distanceTo(h)<.35||q.distanceTo(b)<.38;});
+  });
+  if(!m||!st.alive.length||st.t<=0){
+    st.note=!m?'Monster left':st.alive.length?'Survivors win!':'Monster wins!';
+    st.phase='wait'; st.monster=null; st.t=8;
+  }
+}
+
+// Gorilla movement
+const grips=[0,1].map(i=>{
+  const g=renderer.xr.getControllerGrip(i), c=renderer.xr.getController(i);
+  c.addEventListener('connected',e=>g.userData.src=e.data);
+  rig.add(g,c); return g;
+});
+const hands={left:{touch:false,pos:V()},right:{touch:false,pos:V()}};
+const vel=V(), history=[];
+const HAND=.08;
+function push(p,r){ // shortest vector that moves a sphere out of the map
+  const total=V(), q=p.clone();
+  for(const b of boxes){
+    const e=b.clone().expandByScalar(r);
+    if(!e.containsPoint(q)) continue;
+    let best=null;
+    for(const a of['x','y','z']) for(const d of[e.min[a]-q[a],e.max[a]-q[a]])
+      if(!best||Math.abs(d)<Math.abs(best.d)) best={a,d};
+    const d=best.d-Math.sign(best.d)*.002; // stay just touching
+    q[best.a]+=d; total[best.a]+=d;
+  }
+  return total;
+}
+const world=v=>{rig.updateMatrixWorld(true);return rig.localToWorld(v.clone());};
+let turned=false, lastRound=0;
+
+function move(dt,head){
+  const monster=st.monster===myId;
+  const start=rig.position.clone();
+  const was=hands.left.touch||hands.right.touch;
+  if(!was){vel.y-=9.8*dt; rig.position.addScaledVector(vel,dt);}
+  else rig.position.y-=9.8*dt*dt;
+  const local={}, fix=V(); let n=0;
+  for(const g of grips){
+    const s=g.userData.src; if(!s||!hands[s.handedness]) continue;
+    const h=hands[s.handedness];
+    // monster gets longer arms
+    const l=g.position.clone().sub(head).multiplyScalar(monster?1.4:1).add(head);
+    local[s.handedness]=l;
+    const raw=world(l), out=push(raw,HAND);
+    if(out.lengthSq()>0){
+      if(!h.touch) h.pos.copy(raw).add(out);
+      h.touch=true; fix.add(h.pos).sub(raw); n++;
+    } else h.touch=false;
+    const pad=s.gamepad;
+    if(s.handedness==='right'&&pad){
+      const x=pad.axes[2]||0;
+      if(Math.abs(x)>.7&&!turned){
+        const before=world(head);
+        rig.rotation.y-=Math.sign(x)*Math.PI/6;
+        rig.position.add(before.sub(world(head)));
+      }
+      turned=Math.abs(x)>.7;
+    }
+  }
+  if(n) rig.position.add(fix.divideScalar(n));
+  for(const dy of[0,-.45]) rig.position.add(push(world(head).add(V(0,dy,0)),.18));
+  if(n){
+    history.push(rig.position.clone().sub(start).divideScalar(dt));
+    if(history.length>6) history.shift();
+    vel.set(0,0,0);
+  } else if(was&&history.length){
+    history.forEach(v=>vel.add(v));
+    vel.divideScalar(history.length).multiplyScalar(monster?1.3:1.15).clampLength(0,monster?8:6.5);
+    history.length=0;
+  } else if(push(world(head).add(V(0,-.47,0)),.18).y>0){
+    vel.set(vel.x*.9,0,vel.z*.9);
+  }
+  if(rig.position.y<-5){rig.position.set(0,1,0);vel.set(0,0,0);}
+  return local;
+}
+
+$('vr').onclick=async()=>{
+  const tell=t=>$('msg').textContent=t;
+  if(!isSecureContext) return tell('VR is blocked: open this page from an https:// web address, not a downloaded file.');
+  if(!navigator.xr) return tell('This browser has no VR support. Open the link in your headset’s own browser.');
+  tell('Starting VR...');
+  try{
+    const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});
+    renderer.xr.setReferenceSpaceType('local-floor');
+    await renderer.xr.setSession(s);
+  }catch(e){
+    tell('VR did not start: '+e.name+'. '+e.message+(self!==top?' (Open the page directly, not inside another app.)':''));
+  }
+};
+
+let last=0,send=0;
+renderer.setAnimationLoop((time,frame)=>{
+  const dt=Math.min((time-last)/1000,.05)||.016; last=time;
+  if(st.phase==='play'&&st.round!==lastRound){
+    lastRound=st.round; vel.set(0,0,0);
+    const a=Math.random()*6.28;
+    rig.position.set(st.monster===myId?0:Math.cos(a)*10,.1,st.monster===myId?0:Math.sin(a)*10);
+  }
+  const frozen=st.phase==='play'&&st.monster===myId&&st.t>120;
+  const pose=frame&&frame.getViewerPose(renderer.xr.getReferenceSpace());
+  if(pose){
+    const head=V().copy(pose.transform.position);
+    const anchor=rig.position.clone();
+    const local=move(dt,head);
+    if(frozen){rig.position.copy(anchor);vel.set(0,0,0);}
+    me.head.position.copy(world(head));
+    me.head.quaternion.copy(rig.quaternion).multiply(new THREE.Quaternion().copy(pose.transform.orientation));
+    if(local.left) me.l.position.copy(world(local.left));
+    if(local.right) me.r.position.copy(world(local.right));
+    poses[myId]={head:me.head.position.toArray(),q:me.head.quaternion.toArray(),l:me.l.position.toArray(),r:me.r.position.toArray()};
+    hud.position.copy(me.l.position).y+=.14; hud.lookAt(me.head.position);
+  }
+  if(isHost) rules(dt);
+  if(time-send>50){
+    send=time;
+    if(isHost) Object.values(conns).forEach(c=>c.open&&c.send({st,poses}));
+    else if(hostConn&&hostConn.open&&poses[myId]) hostConn.send(poses[myId]);
+  }
+  const out=id=>st.phase==='play'&&id!==st.monster&&!st.alive.includes(id);
+  for(const id in poses){
+    if(id===myId) continue;
+    const a=others[id]||(others[id]=avatar()), p=poses[id];
+    a.head.position.fromArray(p.head); a.head.quaternion.fromArray(p.q);
+    a.l.position.fromArray(p.l); a.r.position.fromArray(p.r);
+    style(a,id===st.monster,out(id));
+  }
+  for(const id in others) if(!poses[id]){scene.remove(...others[id].all);delete others[id];}
+  style(me,st.monster===myId,out(myId));
+  if(peer){
+    const s=Math.ceil(st.t);
+    say(st.phase!=='play'?st.note:
+      st.monster===myId?(frozen?'You are the MONSTER. Wait '+(s-120):'HUNT! '+st.alive.length+' left, '+s+'s'):
+      out(myId)?'Caught. Watch until next round':(frozen?'Hide! ':'Survive! ')+Math.min(s,120)+'s');
+  }
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
