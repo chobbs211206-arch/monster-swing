@@ -29,7 +29,7 @@ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), $=id=>document.getElementById(i
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x243b55);
 scene.fog=new THREE.Fog(0x243b55,10,45);
-const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,200);
 const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
 camera.position.y=1.6;
 const renderer=new THREE.WebGLRenderer({antialias:true});
@@ -37,45 +37,150 @@ renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true;
 document.body.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xcfe8ff,0x35502f,1));
 
-// Map: every box is climbable
-const boxes=[];
-const mat=c=>new THREE.MeshLambertMaterial({color:c});
-function box(x,y,z,w,h,d,c){
-  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));
-  m.position.set(x,y,z); scene.add(m);
-  boxes.push(new THREE.Box3().setFromObject(m));
+// Textures painted in code
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647; // same map for everyone
+function paint(base,marks,w,h,n=1400){
+  const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
+  x.fillStyle=base; x.fillRect(0,0,128,128);
+  for(let i=0;i<n;i++){x.fillStyle=marks[i%marks.length];x.fillRect(rnd()*128,rnd()*128,1+rnd()*w,1+rnd()*h);}
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t;
 }
-box(0,-.5,0,32,1,32,0x3f6b3a);
-[[0,16,32,1],[0,-16,32,1],[16,0,1,32],[-16,0,1,32]].forEach(([x,z,w,d])=>box(x,3,z,w,6,d,0x4b4f58));
-[[-8,-8],[8,-8],[-8,8],[8,8],[0,-10],[0,10]].forEach(([x,z])=>{
-  box(x,2.5,z,1,5,1,0x7a5230); box(x,5.2,z,3,.4,3,0x2f7d4f);
-});
-[[-4,.5,0],[-5.5,1,0],[4,.6,3],[5.5,1.3,3],[0,.4,-4],[11,1,0],[-11,1.5,3]].forEach(([x,y,z])=>box(x,y,z,1.5,y*2,1.5,0x8d8f99));
+const T={
+  grass:paint('#35592f',['#4d7a3a','#27431f','#6b8a45'],2,6),
+  bark:paint('#5a3d26',['#3b2718','#7a5638','#2c1c10'],3,22,700),
+  leaf:paint('#24523a',['#37744c','#153525','#4f8a55'],7,7),
+  stone:paint('#74777d',['#8d9097','#575a60','#4c5a48'],7,5),
+  fur:paint('#35302e',['#4a4340','#1d1a19','#5b524d'],1,9,2600),
+  flesh:paint('#2a1a1d',['#4a2327','#120a0c','#6e5a58','#5c0f14'],3,12,1800),
+  hide:paint('#6f5d55',['#836f66','#554640'],4,2)
+};
+const mat=(c,map,extra)=>new THREE.MeshLambertMaterial(Object.assign({color:c,map:map||null},extra));
+const boxes=[], pads=[];
+const M={}; for(const k in T) M[k]=mat(0xffffff,T[k]);
+function box(x,y,z,w,h,d,m,hidden){
+  const g=new THREE.BoxGeometry(w,h,d), uv=g.attributes.uv;
+  const f=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+  for(let i=0;i<24;i++) uv.setXY(i,uv.getX(i)*f[i>>2][0]/2,uv.getY(i)*f[i>>2][1]/2);
+  const o=new THREE.Mesh(g,M[m]); o.position.set(x,y,z); if(!hidden) scene.add(o);
+  boxes.push(new THREE.Box3().setFromObject(o));
+}
+function shape(g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);scene.add(o);return o;}
+function tree(x,z,h){
+  box(x,h/2,z,.8,h,.8,'bark',true);
+  shape(new THREE.CylinderGeometry(.38,.6,h,10),M.bark,x,h/2,z);
+  box(x,h,z,3.2,.4,3.2,'leaf');
+  shape(new THREE.ConeGeometry(2.1,2.8,9),M.leaf,x,h+1.6,z);
+}
+box(0,-.5,0,80,1,80,'grass');
+[[0,40,80,1],[0,-40,80,1],[40,0,1,80],[-40,0,1,80]].forEach(([x,z,w,d])=>box(x,5,z,w,10,d,'stone'));
+for(let x=-32;x<=32;x+=9) for(let z=-32;z<=32;z+=9){
+  const px=x+rnd()*4-2, pz=z+rnd()*4-2, r=Math.hypot(px,pz);
+  if(r>10&&(r<19||r>25)) tree(px,pz,3.5+rnd()*3);
+}
+// ruined tower with ledges, cave, bridge, rocks
+for(const x of[-3,3]) for(const z of[-3,3]) box(x,4,z,1,8,1,'stone');
+box(0,3,0,7,.4,7,'stone'); box(0,8,0,8,.4,8,'stone');
+for(let i=0;i<5;i++) box(5,.3+i*.6,4-i*1.6,1.6,.4,1.4,'stone');
+for(const x of[-24,-19]) box(x,1.5,0,1,3,10,'stone'); box(-21.5,3.3,0,6,.6,10,'stone');
+for(const x of[17,27]) box(x,2,-2,2,4,2,'stone'); box(22,4,-2,8,.3,1.4,'bark');
+for(let i=0;i<30;i++){const a=rnd()*6.28,r=12+rnd()*24,h=.5+rnd()*1.4;box(Math.cos(a)*r,h/2,Math.sin(a)*r,1+rnd()*2,h,1+rnd()*2,'stone');}
+// bouncy glowing mushrooms
+for(const [x,z] of[[10,10],[-12,14],[14,-16],[-15,-13],[0,30]]){
+  shape(new THREE.CylinderGeometry(.3,.4,.6,8),M.hide,x,.3,z);
+  shape(new THREE.SphereGeometry(1,16,8,0,6.29,0,1.57),mat(0x35e0c0,null,{emissive:0x0d6655}),x,.5,z).scale.y=.45;
+  pads.push(V(x,.9,z));
+}
+shape(new THREE.SphereGeometry(4,16,12),new THREE.MeshBasicMaterial({color:0xfff1c9,fog:false}),-50,55,-80);
+scene.background=new THREE.Color(0x14233d); scene.fog=new THREE.Fog(0x14233d,18,75);
+const sun=new THREE.DirectionalLight(0xbfd4ff,.7); sun.position.set(-5,9,-6); scene.add(sun);
 
-// Avatars
+// Avatars: gorilla and monster, with jointed fingers
+function ball(p,r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){
+  const o=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);p.add(o);return o;
+}
+function cone(p,r,h,m,x,y,z,rx=0,rz=0){
+  const o=new THREE.Mesh(new THREE.ConeGeometry(r,h,6),m);o.position.set(x,y,z);o.rotation.set(rx,0,rz);p.add(o);return o;
+}
 function avatar(){
-  const g={head:new THREE.Group(),l:new THREE.Group(),r:new THREE.Group(),m:mat(0x3d3a3a)};
-  const ball=(p,s,m,y=0,z=0)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(s,12,10),m);o.position.set(0,y,z);p.add(o);return o};
-  ball(g.head,.2,g.m); ball(g.head,.22,g.m,-.38);
-  for(const x of[-.07,.07]) ball(g.head,.03,new THREE.MeshBasicMaterial({color:0xffffff}),.04,-.19).position.x=x;
-  // gorilla face and hands
-  const skin=mat(0x8d7b72), dark=mat(0x111111);
-  ball(g.head,.1,g.m,.17); ball(g.head,.12,skin,-.05,-.12).scale.set(1.2,.8,.8);
-  ball(g.head,.05,g.m,.09,-.17).scale.set(3,.7,1);
-  ball(g.head,.13,skin,-.36,-.13).scale.set(1.2,1.3,.8);
+  const fur=mat(0xffffff,T.fur), skin=mat(0xffffff,T.hide), dark=mat(0x0c0808);
+  const bone=mat(0xd9d0b8), glow=new THREE.MeshBasicMaterial({color:0xff1a1a,fog:false});
+  const G=()=>new THREE.Group();
+  const a={head:G(),torso:G(),l:G(),r:G(),fur,mats:[fur,skin,dark,bone],ape:[],beast:[],fingers:[]};
+  const set=(p,list)=>{const g=G();p.add(g);list.push(g);return g;};
+  let h=set(a.head,a.ape);
+  ball(h,.18,fur); ball(h,.11,fur,0,.14,.02,1,1.2,1);
+  ball(h,.13,skin,0,-.07,-.11,1.2,.85,.85); ball(h,.05,fur,0,.07,-.15,3,.7,1);
   for(const x of[-1,1]){
-    ball(g.head,.06,skin,.04).position.x=x*.2;
-    ball(g.head,.018,dark,-.04,-.22).position.x=x*.035;
+    ball(h,.028,bone,x*.065,.025,-.165); ball(h,.015,dark,x*.065,.025,-.19);
+    ball(h,.017,dark,x*.032,-.045,-.215); ball(h,.055,skin,x*.185,.02,0,.5,1,1);
   }
-  ball(g.l,.11,g.m); ball(g.r,.11,g.m);
-  g.all=[g.head,g.l,g.r]; scene.add(...g.all); return g;
+  h=set(a.head,a.beast);
+  ball(h,.17,fur,0,.06,.04,.85,1.25,1.15); ball(h,.12,dark,0,-.11,-.1,1,1.2,.8);
+  ball(h,.09,fur,0,-.24,-.1,1,.45,1.1);
+  for(let i=-3;i<=3;i++){
+    cone(h,.014,.09+(Math.abs(i)==2?.06:0),bone,i*.027,-.05,-.19,Math.PI);
+    cone(h,.012,.07,bone,i*.025,-.19,-.19);
+  }
+  for(const x of[-1,1]){
+    ball(h,.026,glow,x*.065,.055,-.15); cone(h,.045,.38,bone,x*.13,.32,.04,0,-x*.55);
+  }
+  let t=set(a.torso,a.ape);
+  ball(t,.24,fur,0,-.3,.03,1.35,1,1); ball(t,.18,skin,0,-.31,-.1,1.2,1,.7); ball(t,.19,fur,0,-.55,.06);
+  for(const x of[-1,1]){ball(t,.09,fur,x*.15,-.72,0,1,1.7,1);ball(t,.08,skin,x*.17,-.86,-.07,1,.6,1.6);}
+  t=set(a.torso,a.beast);
+  ball(t,.24,fur,0,-.28,.05,1.3,1,.9); ball(t,.1,fur,0,-.55,.04,1,2,1);
+  for(let i=0;i<4;i++){
+    cone(t,.04,.24,bone,0,-.12-i*.14,.28,1.9);
+    for(const x of[-1,1]) ball(t,.022,bone,x*.1,-.2-i*.07,-.17,5,.8,1);
+  }
+  for(const x of[-1,1]) ball(t,.05,fur,x*.17,-.8,0,1,6,1);
+  for(const [hand,side] of[[a.l,-1],[a.r,1]]){
+    ball(hand,.06,skin,0,0,0,.6,1.15,1.1); ball(hand,.055,fur,0,0,.06,.8,1,1);
+    for(let f=0;f<5;f++){
+      const thumb=f===4, root=G(); let p=root;
+      root.position.set(thumb?-side*.025:0, thumb?.055:.045-f*.03, thumb?.01:-.055);
+      if(thumb) root.rotation.x=.7;
+      hand.add(root);
+      const joints=[];
+      for(let j=0;j<2;j++){
+        const g=G(); if(j) g.position.z=-.045; p.add(g); p=g; joints.push(g);
+        ball(g,.015,skin,0,0,-.023,1,1,2);
+      }
+      const claw=cone(p,.011,.09,bone,0,0,-.085,-Math.PI/2); a.beast.push(claw);
+      a.fingers.push({joints,side,hand:side<0?0:1,kind:thumb?2:f===0?0:1});
+    }
+  }
+  a.arms=[0,1,2,3].map(i=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(i%2?.05:.08,i%2?.065:.07,1,8),fur);scene.add(o);return o;});
+  a.all=[a.head,a.torso,a.l,a.r,...a.arms]; scene.add(a.head,a.torso,a.l,a.r); return a;
+}
+function limb(o,p,q){
+  const d=q.clone().sub(p); o.position.copy(p).addScaledVector(d,.5);
+  o.scale.y=d.length()||.01; o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+}
+function pose(a,p){
+  a.head.position.fromArray(p.head); a.head.quaternion.fromArray(p.q);
+  const f=V(0,0,-1).applyQuaternion(a.head.quaternion), yaw=Math.atan2(-f.x,-f.z), s=a.head.scale.x;
+  a.torso.position.copy(a.head.position); a.torso.rotation.y=yaw;
+  [a.l,a.r].forEach((hand,i)=>{
+    const side=i?1:-1; hand.position.fromArray(i?p.r:p.l); hand.quaternion.fromArray(i?p.rq:p.lq);
+    const out=V(Math.cos(yaw)*side,0,-Math.sin(yaw)*side);
+    const sh=a.head.position.clone().addScaledVector(out,.26*s).add(V(0,-.24*s,0));
+    const elbow=sh.clone().lerp(hand.position,.5).addScaledVector(out,.14).add(V(0,-.08,0));
+    limb(a.arms[i*2],sh,elbow); limb(a.arms[i*2+1],elbow,hand.position);
+  });
+  for(const n of a.fingers){
+    const c=p.c[n.hand][n.kind];
+    n.joints.forEach(j=>j.rotation.y=n.side*(.15+c*1.25));
+  }
 }
 function style(a,monster,out){
-  a.m.color.set(monster?0xc4162f:out?0x9fb4c8:0x3d3a3a);
-  a.m.transparent=out; a.m.opacity=out?.3:1;
-  a.all.forEach(o=>o.scale.setScalar(monster?1.5:1));
+  a.ape.forEach(o=>o.visible=!monster); a.beast.forEach(o=>o.visible=monster);
+  const map=monster?T.flesh:T.fur; if(a.fur.map!==map) a.fur.map=map;
+  a.mats.forEach(m=>{m.transparent=out;m.opacity=out?.3:1;});
+  [a.head,a.torso,a.l,a.r].forEach(o=>o.scale.setScalar(monster?1.45:1));
+  a.arms.forEach(o=>o.scale.x=o.scale.z=monster?.8:1);
 }
-const me=avatar(); me.head.visible=false;
+const me=avatar(); me.head.visible=me.torso.visible=false;
 const others={};
 
 // Wrist display (left hand)
@@ -157,7 +262,7 @@ function rules(dt){
 const grips=[0,1].map(i=>{
   const g=renderer.xr.getControllerGrip(i), c=renderer.xr.getController(i);
   c.addEventListener('connected',e=>g.userData.src=e.data);
-  rig.add(g,c); return g;
+  g.userData.ray=c; rig.add(g,c); return g;
 });
 const hands={left:{touch:false,pos:V()},right:{touch:false,pos:V()}};
 const vel=V(), history=[];
@@ -165,6 +270,7 @@ const HAND=.08;
 function push(p,r){ // shortest vector that moves a sphere out of the map
   const total=V(), q=p.clone();
   for(const b of boxes){
+    if(b.distanceToPoint(q)>r) continue;
     const e=b.clone().expandByScalar(r);
     if(!e.containsPoint(q)) continue;
     let best=null;
@@ -192,7 +298,10 @@ function move(dt,head){
     const l=g.position.clone().sub(head).multiplyScalar(monster?1.4:1).add(head);
     local[s.handedness]=l;
     const raw=world(l), out=push(raw,HAND);
-    if(out.lengthSq()>0){
+    const lift=h.prev?l.clone().sub(h.prev).divideScalar(dt).applyQuaternion(rig.quaternion):V();
+    h.prev=l.clone();
+    // let go as soon as the hand pulls away or stretches too far
+    if(out.lengthSq()>0&&lift.dot(out.clone().normalize())<.3&&!(h.touch&&h.pos.distanceTo(raw)>.6)){
       if(!h.touch) h.pos.copy(raw).add(out);
       h.touch=true; fix.add(h.pos).sub(raw); n++;
     } else h.touch=false;
@@ -215,11 +324,13 @@ function move(dt,head){
     vel.set(0,0,0);
   } else if(was&&history.length){
     history.forEach(v=>vel.add(v));
-    vel.divideScalar(history.length).multiplyScalar(monster?1.3:1.15).clampLength(0,monster?8:6.5);
+    vel.divideScalar(history.length).multiplyScalar(monster?1.55:1.4).clampLength(0,monster?11:9.5);
     history.length=0;
   } else if(push(world(head).add(V(0,-.47,0)),.18).y>0){
-    vel.set(vel.x*.9,0,vel.z*.9);
+    const k=Math.exp(-3*dt); vel.set(vel.x*k,Math.max(0,vel.y),vel.z*k);
   }
+  const feet=world(head).add(V(0,-.8,0));
+  if(pads.some(p=>[feet,...Object.values(local).map(world)].some(q=>q.distanceTo(p)<1.1))&&vel.y<5){vel.y=11;hands.left.touch=hands.right.touch=false;history.length=0;}
   if(rig.position.y<-5){rig.position.set(0,1,0);vel.set(0,0,0);}
   return local;
 }
@@ -244,20 +355,28 @@ renderer.setAnimationLoop((time,frame)=>{
   if(st.phase==='play'&&st.round!==lastRound){
     lastRound=st.round; vel.set(0,0,0);
     const a=Math.random()*6.28;
-    rig.position.set(st.monster===myId?0:Math.cos(a)*10,.1,st.monster===myId?0:Math.sin(a)*10);
+    rig.position.set(st.monster===myId?0:Math.cos(a)*22,.1,st.monster===myId?0:Math.sin(a)*22);
   }
   const frozen=st.phase==='play'&&st.monster===myId&&st.t>120;
-  const pose=frame&&frame.getViewerPose(renderer.xr.getReferenceSpace());
-  if(pose){
-    const head=V().copy(pose.transform.position);
+  const pose_=frame&&frame.getViewerPose(renderer.xr.getReferenceSpace());
+  if(pose_){
+    const head=V().copy(pose_.transform.position);
     const anchor=rig.position.clone();
     const local=move(dt,head);
     if(frozen){rig.position.copy(anchor);vel.set(0,0,0);}
     me.head.position.copy(world(head));
-    me.head.quaternion.copy(rig.quaternion).multiply(new THREE.Quaternion().copy(pose.transform.orientation));
+    me.head.quaternion.copy(rig.quaternion).multiply(new THREE.Quaternion().copy(pose_.transform.orientation));
+    const curl=[[0,0,0],[0,0,0]], turn=[me.l.quaternion.toArray(),me.r.quaternion.toArray()];
+    for(const g of grips){
+      const src=g.userData.src; if(!src) continue;
+      const i=src.handedness==='right'?1:0, b=src.gamepad?src.gamepad.buttons:[];
+      turn[i]=rig.quaternion.clone().multiply(g.userData.ray.quaternion).toArray();
+      curl[i]=[b[0]?b[0].value:0,b[1]?b[1].value:0,[3,4,5].some(n=>b[n]&&b[n].touched)?1:0];
+    }
     if(local.left) me.l.position.copy(world(local.left));
     if(local.right) me.r.position.copy(world(local.right));
-    poses[myId]={head:me.head.position.toArray(),q:me.head.quaternion.toArray(),l:me.l.position.toArray(),r:me.r.position.toArray()};
+    poses[myId]={head:me.head.position.toArray(),q:me.head.quaternion.toArray(),l:me.l.position.toArray(),r:me.r.position.toArray(),lq:turn[0],rq:turn[1],c:curl};
+    pose(me,poses[myId]);
     hud.position.copy(me.l.position).y+=.14; hud.lookAt(me.head.position);
   }
   if(isHost) rules(dt);
@@ -270,9 +389,7 @@ renderer.setAnimationLoop((time,frame)=>{
   for(const id in poses){
     if(id===myId) continue;
     const a=others[id]||(others[id]=avatar()), p=poses[id];
-    a.head.position.fromArray(p.head); a.head.quaternion.fromArray(p.q);
-    a.l.position.fromArray(p.l); a.r.position.fromArray(p.r);
-    style(a,id===st.monster,out(id));
+    style(a,id===st.monster,out(id)); pose(a,p);
   }
   for(const id in others) if(!poses[id]){scene.remove(...others[id].all);delete others[id];}
   style(me,st.monster===myId,out(myId));
