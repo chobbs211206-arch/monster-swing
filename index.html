@@ -233,20 +233,26 @@ function connect(hosting){
 
 
 // Be the Monster rules: 8 s head start, 120 s round, monster rotates
-let holds=[null,null], rips=0;
-function grab(m,victims){
-  for(const i of[0,1]){
-    const hand=V(...(i?m.r:m.l));
-    if(m.c[i][1]<.6){holds[i]=null;continue;}
-    const h=holds[i];
-    if(!h) for(const id in victims){
-      const p=victims[id], head=V(...p.head);
-      const part=hand.distanceTo(head)<.35?'head':[p.l,p.r].some(q=>hand.distanceTo(V(...q))<.3)?'arm':hand.distanceTo(head.add(V(0,-.4,0)))<.5?'half':null;
-      if(part){holds[i]={id,part,from:hand.toArray()};break;}
-    }
-    else if(victims[h.id]&&(hand.distanceTo(V(...h.from))>.6||(holds[1-i]&&holds[1-i].id===h.id&&V(...m.l).distanceTo(V(...m.r))>1))){
-      holds=[null,null]; return {n:++rips,id:h.id,part:h.part,i};
-    }
+let held=null, tear=null, was=[false,false], rips=0;
+function grab(m,victims,lost){
+  const hand=[V(...m.l),V(...m.r)], grip=[0,1].map(i=>m.c[i][1]>.6);
+  const fresh=grip.map((g,i)=>g&&!was[i]); was=grip;
+  if(held&&(!grip[held.i]||!victims[held.id])) held=tear=null;
+  if(!held){
+    for(const i of[0,1]) for(const id in victims)
+      if(!held&&fresh[i]&&hand[i].distanceTo(V(...victims[id].head).add(V(0,-.3,0)))<.65) held={id,i};
+    return;
+  }
+  const j=1-held.i, p=victims[held.id], l=lost[held.id]||{}, rel=hand[j].clone().sub(hand[held.i]);
+  if(!grip[j]){tear=null;return;}
+  if(!tear){
+    const head=V(...p.head), near=q=>hand[j].distanceTo(V(...q))<.3;
+    const part=hand[j].distanceTo(head)<.3?'head':!l.l&&near(p.l)?'l':!l.r&&near(p.r)?'r':hand[j].distanceTo(head.add(V(0,-.4,0)))<.55?'half':null;
+    if(part) tear={part,from:rel};
+  } else if(rel.distanceTo(tear.from)>.45){
+    const e={n:++rips,id:held.id,part:tear.part,i:j}; tear=null;
+    if(e.part==='head'||e.part==='half') held=null;
+    return e;
   }
 }
 function rules(dt){
@@ -256,7 +262,7 @@ function rules(dt){
     if(st.go&&ids.length>1){
       st.monster=ids[st.round++%ids.length];
       st.in=ids; st.alive=ids.filter(i=>i!==st.monster);
-      st.phase='play'; st.t=128; holds=[null,null];
+      st.phase='play'; st.t=128; held=tear=null; st.lost={};
     }
     st.go=false; return;
   }
@@ -265,13 +271,17 @@ function rules(dt){
   const m=poses[st.monster];
   if(m&&st.t<120){
     const v={}; st.alive.forEach(i=>v[i]=poses[i]);
-    const r=grab(m,v);
-    if(r){st.rip=r;st.alive=st.alive.filter(i=>i!==r.id);}
-    st.held=(holds[0]||holds[1]||{}).id||null;
+    const r=grab(m,v,st.lost);
+    if(r){
+      st.rip=r;
+      if(r.part==='l'||r.part==='r') (st.lost[r.id]=st.lost[r.id]||{})[r.part]=true;
+      else st.alive=st.alive.filter(i=>i!==r.id);
+    }
+    st.held=held&&held.id; st.carry=held?(held.i?m.r:m.l):null;
   }
   if(!m||!st.alive.length||st.t<=0){
     st.note=!m?'Monster left':st.alive.length?'Survivors win!':'Monster wins!';
-    st.phase='wait'; st.monster=st.held=null;
+    st.phase='wait'; st.monster=st.held=null; st.lost={};
   }
 }
 
@@ -311,6 +321,7 @@ function move(dt,head){
   for(const g of grips){
     const s=g.userData.src; if(!s||!hands[s.handedness]) continue;
     const h=hands[s.handedness];
+    if(((st.lost||{})[myId]||{})[s.handedness[0]]){h.touch=false;continue;}
     // monster gets longer arms
     const l=g.position.clone().sub(head).multiplyScalar(monster?1.4:1).add(head);
     local[s.handedness]=l;
@@ -384,7 +395,7 @@ function sound(f,dur,type='sine',vol=.15,end=f){
   g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t+dur);
 }
-const SOUNDS={grass:[110,'sine',50],bark:[240,'triangle',90],leaf:[900,'sawtooth',300],stone:[520,'square',200]};
+const SOUNDS={grass:[110,'sine',50],bark:[240,'triangle',90],leaf:[900,'sawtooth',300],stone:[170,'sine',90]};
 function buzz(i,power=.5,ms=40){
   for(const g of grips){const x=g.userData.src;
     if(x&&(x.handedness==='right'?1:0)===i) x.gamepad?.hapticActuators?.[0]?.pulse(power,ms);}
@@ -425,27 +436,42 @@ function press(x,y){
     if(a==='DELETE') typed[field]=typed[field].slice(0,-1);
     if(a==='JOIN'){ st={phase:'wait',monster:null,alive:[],in:[],t:0,round:0,note:'Joining'}; $('code').value=typed.code; connect(true); }
     if(a==='START'){ if(isHost) st.go=true; else if(hostConn&&hostConn.open) hostConn.send({start:true}); else $('msg').textContent='Join a code first.'; }
-    if(a==='TEST'&&st.phase!=='play'){ testing=true; rig.position.set(200,.1,1); vel.set(0,0,0); holds=[null,null]; }
+    if(a==='TEST'&&st.phase!=='play'){ testing=true; rig.position.set(200,.1,1); vel.set(0,0,0); held=tear=null; }
   }
   sound(880,.06,'square',.08);
 }
 
 // Test room with a practice gorilla
 box(200,-.5,0,12,1,12,'stone');
-[[200,6,12,.5],[200,-6,12,.5],[194,0,.5,12],[206,0,.5,12]].forEach(([x,z,w,d])=>box(x,2,z,w,4,d,'bark'));
-const dummy=avatar(), idle=[0,0,0,1];
+box(200,2,-6,12,4,.5,'stone',true); box(200,-.5,-12,12,1,12,'stone');
+[[200,6,12,.5],[194,0,.5,12],[206,0,.5,12]].forEach(([x,z,w,d])=>box(x,2,z,w,4,d,'bark'));
+const dummy=avatar(), refl=[avatar(),avatar()], idle=[0,0,0,1];
+shape(new THREE.PlaneGeometry(11.5,4),mat(0xbfe6ff,null,{transparent:true,opacity:.12,depthWrite:false}),200,2,-5.75);
+function limbs(a,l={}){
+  [['l',a.l,0],['r',a.r,2]].forEach(([k,h,i])=>h.visible=a.arms[i].visible=a.arms[i+1].visible=!l[k]);
+}
+function reflect(a,p,monster){ // mirror image across the glass
+  a.all.forEach(o=>o.visible=testing&&!!p); if(!testing||!p) return;
+  const m=v=>[v[0],v[1],-11.5-v[2]], q=r=>[-r[0],-r[1],r[2],r[3]], c=p.c||[[0,0,0],[0,0,0]];
+  style(a,monster,false);
+  pose(a,{head:m(p.head),q:q(p.q),l:m(p.r),r:m(p.l),lq:q(p.rq),rq:q(p.lq),c:[c[1],c[0]]});
+}
+let dlost={};
+const home={head:[200,1.3,-2],l:[200.5,.7,-2],r:[199.5,.7,-2]};
 const dp={head:[200,1.3,-2],q:[0,1,0,0],l:[200.5,.7,-2],r:[199.5,.7,-2],lq:idle,rq:idle};
 
 // Cartoon cheese pull
 const cheese=mat(0xff2fa8,null,{emissive:0x7a104c}), pulls=[];
 function pull(r,a,puller){
   if(!a) return;
-  const src=r.part==='head'?a.head:r.part==='arm'?a.l:a.torso;
+  const src=r.part==='head'?a.head:r.part==='half'?a.torso:a[r.part];
   const piece=src.clone(); piece.visible=true;
   piece.traverse(o=>{if(o.material){o.material=o.material.clone();o.material.transparent=false;o.material.opacity=1;}});
   scene.add(piece);
-  const strings=[0,1,2,3,4,5].map(()=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,1,5),cheese);scene.add(o);return o;});
-  pulls.push({piece,strings,from:src.position.clone(),puller,i:r.i,t:2.5});
+  const strings=Array.from({length:14},()=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,1,5),cheese);scene.add(o);return o;});
+  const blobs=Array.from({length:24},()=>{const o=ball(scene,.02+Math.random()*.04,cheese);o.position.copy(src.position);o.userData.v=V(Math.random()*4-2,Math.random()*3,Math.random()*4-2);return o;});
+  pulls.push({piece,strings,blobs,from:src.position.clone(),puller,i:r.i,t:3.5});
+  [0,90,180,300].forEach((d,i)=>setTimeout(()=>sound(300-i*50,.15,'sine',.25,60),d));
   sound(600,.7,'sawtooth',.2,60); sound(150,.5,'square',.2,700);
 }
 function effects(dt){
@@ -457,12 +483,17 @@ function effects(dt){
   for(let k=pulls.length-1;k>=0;k--){
     const p=pulls[k]; p.t-=dt;
     if(p.puller) p.piece.position.copy((p.i?p.puller.r:p.puller.l).position);
+    const left=Math.max(.1,p.t/3.5);
     p.strings.forEach((o,n)=>{
-      const j=V(Math.sin(n*2)*.08,Math.cos(n*2)*.08,0);
-      limb(o,p.from.clone().add(j),p.piece.position.clone().add(j));
-      o.scale.x=o.scale.z=Math.max(.1,p.t/2.5);
+      const j=V(Math.sin(n*2.4),Math.cos(n*2.4),Math.sin(n)).multiplyScalar(.04+n*.008);
+      const start=p.from.clone().add(j), end=p.piece.position.clone().addScaledVector(j,.5);
+      const mid=start.clone().lerp(end,.5); mid.y-=(n%4)*.12*(1.2-left);
+      limb(o,n<7?start:mid,n<7?mid:end);
+      if(n>=7) limb(p.strings[n-7],p.from.clone().add(j),mid);
+      o.scale.x=o.scale.z=left*(.5+n%3);
     });
-    if(p.t<=0){scene.remove(p.piece,...p.strings);pulls.splice(k,1);}
+    p.blobs.forEach(o=>{o.userData.v.y-=6*dt;o.position.addScaledVector(o.userData.v,dt);o.scale.setScalar(left);});
+    if(p.t<=0){scene.remove(p.piece,...p.strings,...p.blobs);pulls.splice(k,1);}
   }
 }
 function interact(mine){
@@ -473,10 +504,20 @@ function interact(mine){
     pressed[i]=on;
   });
   const quit=grips.some(g=>g.userData.src?.gamepad?.buttons[5]?.pressed);
-  if(testing&&(quit||st.phase==='play')){testing=false;rig.position.set(0,3.4,0);holds=[null,null];}
+  if(testing&&(quit||st.phase==='play')){testing=false;rig.position.set(0,3.4,0);held=tear=null;}
   if(testing&&dummyBack<=0){
-    const r=grab(mine,{dummy:dp});
-    if(r){pull(r,dummy,me);buzz(r.i,1,300);dummyBack=3;}
+    const r=grab(mine,{dummy:dp},dlost);
+    if(held){
+      const move=V(...(held.i?mine.r:mine.l)).add(V(0,.3,0)).sub(V(...dp.head));
+      for(const k of['head','l','r']) dp[k]=V(...dp[k]).add(move).toArray();
+    } else if(dp.head[1]>1.3){ // dropped: fall back to the floor
+      const d=Math.min(.05,dp.head[1]-1.3); for(const k of['head','l','r']) dp[k]=[dp[k][0],dp[k][1]-d,dp[k][2]];
+    }
+    if(r){
+      pull(r,dummy,me); buzz(r.i,1,300);
+      if(r.part==='l'||r.part==='r') (dlost.dummy=dlost.dummy||{})[r.part]=true;
+      else dummyBack=3;
+    }
   }
 }
 
@@ -493,7 +534,11 @@ function tick(time,frame){
     const head=V().copy(pose_.transform.position);
     const anchor=rig.position.clone();
     const local=move(dt,head);
-    if(frozen||st.held===myId){rig.position.copy(anchor);vel.set(0,0,0);}
+    if(st.held===myId&&st.carry){
+      rig.position.copy(anchor); vel.set(0,0,0);
+      rig.position.add(V(...st.carry).add(V(0,.35,0)).sub(world(head)).multiplyScalar(.3));
+    }
+    if(frozen){rig.position.copy(anchor);vel.set(0,0,0);}
     me.head.position.copy(world(head));
     me.head.quaternion.copy(rig.quaternion).multiply(new THREE.Quaternion().copy(pose_.transform.orientation));
     const curl=[[0,0,0],[0,0,0]], turn=[me.l.quaternion.toArray(),me.r.quaternion.toArray()];
@@ -512,7 +557,9 @@ function tick(time,frame){
   }
   if(isHost) rules(dt);
   effects(dt); drawPc();
-  dummyBack-=dt; style(dummy,false,dummyBack>0); pose(dummy,dp);
+  if(dummyBack>0&&(dummyBack-=dt)<=0){dlost={};Object.assign(dp,home);}
+  style(dummy,false,dummyBack>0); pose(dummy,dp); limbs(dummy,dlost.dummy);
+  reflect(refl[0],poses[myId],testing); reflect(refl[1],dp,false); limbs(refl[1],dlost.dummy&&{l:dlost.dummy.r,r:dlost.dummy.l});
   if(!renderer.xr.isPresenting){rig.rotation.y+=dt*.08;camera.position.set(0,12,34);camera.rotation.x=-.3;}
   if(time-send>50){
     send=time;
@@ -523,7 +570,7 @@ function tick(time,frame){
   for(const id in poses){
     if(id===myId) continue;
     const a=others[id]||(others[id]=avatar()), p=poses[id];
-    style(a,id===st.monster,out(id)); pose(a,p);
+    style(a,id===st.monster,out(id)); pose(a,p); limbs(a,(st.lost||{})[id]);
     if(a.name!==p.name){
       a.name=p.name; const c=document.createElement('canvas'); c.width=256; c.height=64; const x=c.getContext('2d');
       x.fillStyle='#fff'; x.font='bold 36px Verdana'; x.textAlign='center'; x.fillText(String(p.name||'').slice(0,10),128,44);
@@ -533,6 +580,8 @@ function tick(time,frame){
   }
   for(const id in others) if(!poses[id]){scene.remove(...others[id].all);delete others[id];}
   style(me,testing||st.monster===myId,out(myId));
+  const mine=(st.lost||{})[myId]; limbs(me,mine);
+  if(mine&&mine.l) hud.position.copy(me.r.position).y+=.14;
   if(peer){
     const s=Math.ceil(st.t);
     say(st.phase!=='play'?st.note:
