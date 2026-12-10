@@ -29,8 +29,10 @@ scene.fog=new THREE.Fog(0x243b55,10,45);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,200);
 const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
 camera.position.y=1.6;
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true;
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});
+renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true; renderer.xr.setFramebufferScaleFactor(.7);
+let frames=0, lost=false;
+renderer.domElement.addEventListener('webglcontextlost',()=>lost=true);
 document.body.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xcfe8ff,0x35502f,1));
 
@@ -358,14 +360,17 @@ $('vr').onclick=async()=>{
   const tell=t=>$('msg').textContent=t;
   if(!isSecureContext) return tell('VR is blocked: open this page from an https:// web address, not a downloaded file.');
   if(!navigator.xr) return tell('This browser has no VR support. Open the link in your headset’s own browser.');
-  tell('Starting VR...');
+  tell('Starting VR...'); let session;
   try{
     const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});
     renderer.xr.setReferenceSpaceType('local-floor');
+    session=s; frames=0;
+    s.addEventListener('end',()=>setTimeout(()=>tell('Last VR run: frames '+frames+', draws '+renderer.info.render.calls+(lost?', graphics crashed':'')+(failed?', error: '+failed:', no game error')),300));
     await renderer.xr.setSession(s);
     audio=audio||new AudioContext(); audio.resume();
     rig.rotation.y=0; camera.position.set(0,0,0); $('menu').hidden=false;
   }catch(e){
+    if(session) session.end().catch(()=>{});
     tell('VR did not start: '+e.name+'. '+e.message+(self!==top?' (Open the page directly, not inside another app.)':''));
   }
 };
@@ -538,6 +543,7 @@ function tick(time,frame){
 // Always draw the scene, and show any game error in front of the player
 let failed='';
 renderer.setAnimationLoop((time,frame)=>{
+  if(frame) frames++;
   try{ tick(time,frame); }catch(e){ failed=failed||e.message; }
   if(failed){
     say('Error: '+failed);
