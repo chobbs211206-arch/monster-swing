@@ -380,7 +380,7 @@ $('vr').onclick=async()=>{
     s.addEventListener('end',()=>setTimeout(()=>tell('Last VR run: frames '+frames+', draws '+renderer.info.render.calls+(lost?', graphics crashed':'')+(failed?', error: '+failed:', no game error')),300));
     await renderer.xr.setSession(s);
     audio=audio||new AudioContext(); audio.resume();
-    rig.rotation.y=0; camera.position.set(0,0,0); $('menu').hidden=false;
+    rig.rotation.y=0; camera.position.set(0,0,0); $('menu').hidden=true;
   }catch(e){
     if(session) session.end().catch(()=>{});
     tell('VR did not start: '+e.name+'. '+e.message+(self!==top?' (Open the page directly, not inside another app.)':''));
