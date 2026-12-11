@@ -24,9 +24,9 @@ input,button{font:inherit;padding:10px;margin:4px 0;width:100%;box-sizing:border
 <script>
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), $=id=>document.getElementById(id);
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x243b55);
-scene.fog=new THREE.Fog(0x243b55,10,45);
-const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,200);
+scene.background=new THREE.Color(0x1b2a4a);
+scene.fog=new THREE.Fog(0x1b2a4a,15,90);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,300);
 const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
 camera.position.y=1.6;
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});
@@ -34,10 +34,31 @@ renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true; renderer.xr.
 let frames=0, lost=false;
 renderer.domElement.addEventListener('webglcontextlost',()=>lost=true);
 document.body.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xcfe8ff,0x35502f,1));
+scene.add(new THREE.HemisphereLight(0xcfe8ff,0x35502f,1.1));
+
+// Skybox with clouds and stars
+const skyCanvas=document.createElement('canvas'); skyCanvas.width=skyCanvas.height=512;
+const sctx=skyCanvas.getContext('2d');
+const grad=sctx.createLinearGradient(0,0,0,512);
+grad.addColorStop(0,'#0a0f24'); grad.addColorStop(0.4,'#1b2a4a'); grad.addColorStop(1,'#4a6a99');
+sctx.fillStyle=grad; sctx.fillRect(0,0,512,512);
+sctx.fillStyle='#ffffff';
+for(let i=0;i<350;i++){
+  sctx.globalAlpha=0.2+Math.random()*0.8;
+  sctx.fillRect(Math.random()*512,Math.random()*320,1+Math.random()*2,1+Math.random()*2);
+}
+sctx.fillStyle='rgba(255,255,255,0.18)';
+for(let i=0;i<18;i++){
+  sctx.beginPath();
+  sctx.arc(Math.random()*512,220+Math.random()*220,50+Math.random()*70,0,Math.PI*2);
+  sctx.fill();
+}
+const skyTex=new THREE.CanvasTexture(skyCanvas);
+const skyMesh=new THREE.Mesh(new THREE.SphereGeometry(200,32,15),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false}));
+scene.add(skyMesh);
 
 // Textures painted in code
-let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647; // same map for everyone
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 function paint(base,marks,w,h,n=1400){
   const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
   x.fillStyle=base; x.fillRect(0,0,128,128);
@@ -70,28 +91,32 @@ function tree(x,z,h){
   box(x,h,z,3.2,.4,3.2,'leaf');
   shape(new THREE.ConeGeometry(2.1,2.8,9),M.leaf,x,h+1.6,z);
 }
-box(0,-.5,0,80,1,80,'grass');
-[[0,40,80,1],[0,-40,80,1],[40,0,1,80],[-40,0,1,80]].forEach(([x,z,w,d])=>box(x,5,z,w,10,d,'stone'));
-for(let x=-32;x<=32;x+=9) for(let z=-32;z<=32;z+=9){
-  const px=x+rnd()*4-2, pz=z+rnd()*4-2, r=Math.hypot(px,pz);
-  if(r>10&&(r<19||r>25)) tree(px,pz,3.5+rnd()*3);
+
+// Expanded map: 180x180 ground & extensive terrain features
+box(0,-.5,0,180,1,180,'grass');
+[[0,90,180,1],[0,-90,180,1],[90,0,1,180],[-90,0,1,180]].forEach(([x,z,w,d])=>box(x,8,z,w,16,d,'stone'));
+
+// Multiple forest zones, giant climbing trees, ridges, ruins, and platforms
+for(let x=-75;x<=75;x+=12) for(let z=-75;z<=75;z+=12){
+  const px=x+rnd()*6-3, pz=z+rnd()*6-3, r=Math.hypot(px,pz);
+  if(r>12&&(r<25||r>35)) tree(px,pz,4+rnd()*4);
 }
-// ruined tower with ledges, cave, bridge, rocks
-for(const x of[-3,3]) for(const z of[-3,3]) box(x,4,z,1,8,1,'stone');
-box(0,3,0,7,.4,7,'stone'); box(0,8,0,8,.4,8,'stone');
-for(let i=0;i<5;i++) box(5,.3+i*.6,4-i*1.6,1.6,.4,1.4,'stone');
-for(const x of[-24,-19]) box(x,1.5,0,1,3,10,'stone'); box(-21.5,3.3,0,6,.6,10,'stone');
-for(const x of[17,27]) box(x,2,-2,2,4,2,'stone'); box(22,4,-2,8,.3,1.4,'bark');
-for(let i=0;i<30;i++){const a=rnd()*6.28,r=12+rnd()*24,h=.5+rnd()*1.4;box(Math.cos(a)*r,h/2,Math.sin(a)*r,1+rnd()*2,h,1+rnd()*2,'stone');}
-// bouncy glowing mushrooms
-for(const [x,z] of[[10,10],[-12,14],[14,-16],[-15,-13],[0,30]]){
-  shape(new THREE.CylinderGeometry(.3,.4,.6,8),M.hide,x,.3,z);
-  shape(new THREE.SphereGeometry(1,16,8,0,6.29,0,1.57),mat(0x35e0c0,null,{emissive:0x0d6655}),x,.5,z).scale.y=.45;
-  pads.push(V(x,.9,z));
+// Ruined towers and cliff platforms
+for(const x of[-5,5]) for(const z of[-5,5]) box(x,5,z,1.2,10,1.2,'stone');
+box(0,4,0,9,.5,9,'stone'); box(0,10,0,10,.5,10,'stone');
+for(let i=0;i<7;i++) box(7,.4+i*.7,6-i*1.8,1.8,.4,1.6,'stone');
+for(const x of[-35,-28]) box(x,2,0,1.2,4,14,'stone'); box(-31.5,4.2,0,8,.7,14,'stone');
+for(const x of[25,38]) box(x,2.5,-3,2.2,5,2.2,'stone'); box(31.5,5,-3,10,.35,1.6,'bark');
+// Giant random rocks & hills
+for(let i=0;i<55;i++){const a=rnd()*6.28,r=18+rnd()*65,h=.8+rnd()*3.5;box(Math.cos(a)*r,h/2,Math.sin(a)*r,2+rnd()*4,h,2+rnd()*4,'stone');}
+// Bouncy glowing mushrooms distributed across the map
+for(const [x,z] of[[15,15],[-18,22],[22,-24],[-24,-20],[0,45],[45,0],[-45,-45],[55,-15],[-15,55],[35,55],[-55,35]]){
+  shape(new THREE.CylinderGeometry(.35,.45,.7,8),M.hide,x,.35,z);
+  shape(new THREE.SphereGeometry(1.2,16,8,0,6.29,0,1.57),mat(0x35e0c0,null,{emissive:0x0d6655}),x,.6,z).scale.y=.45;
+  pads.push(V(x,1,z));
 }
-shape(new THREE.SphereGeometry(4,16,12),new THREE.MeshBasicMaterial({color:0xfff1c9,fog:false}),-50,55,-80);
-scene.background=new THREE.Color(0x4a6a99); scene.fog=new THREE.Fog(0x4a6a99,18,75);
-const sun=new THREE.DirectionalLight(0xbfd4ff,.7); sun.position.set(-5,9,-6); scene.add(sun);
+shape(new THREE.SphereGeometry(6,16,12),new THREE.MeshBasicMaterial({color:0xfff1c9,fog:false}),-60,70,-100);
+const sun=new THREE.DirectionalLight(0xbfd4ff,.8); sun.position.set(-8,12,-10); scene.add(sun);
 
 // Avatars: gorilla and monster, with jointed fingers
 function ball(p,r,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){
@@ -196,7 +221,7 @@ function say(t){
   c.fillText(t,256,76,500); tex.needsUpdate=true;
 }
 
-// Networking: robust P2P room hosting/joining
+// Networking
 let peer,hostConn,isHost=false,myId='solo',conns={},poses={};
 let st={phase:'wait',monster:null,alive:[],in:[],t:0,round:0,note:'Free roam: waiting for friends'};
 const room=()=>'mswing-'+($('code').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'')||'lobby');
@@ -212,12 +237,10 @@ function connect(hosting){
 
   peer.on('error', e=>{
     if(mine!==peer) return;
-    // If hosting failed because room ID is taken, automatically join as client!
     if(hosting && e.type==='unavailable-id'){
       $('msg').textContent='Room found. Joining...';
       return connect(false);
     }
-    // If client failed because room doesn't exist yet, automatically become the host!
     if(!hosting && (e.type==='peer-unavailable'||e.type==='invalid-id')){
       $('msg').textContent='Creating room as host...';
       return connect(true);
@@ -259,12 +282,10 @@ function connect(hosting){
   }
 }
 
-
 // Combat & Gore System
 let held=null, tear=null, was=[false,false], rips=0;
-let ragdolls=[], bloodPools=[], severedParts=[], punchCooldowns={}, playerHealth={}, playerHitCounts={}, playerHeadHits={};
+let ragdolls=[], bloodPools=[], severedParts=[], punchCooldowns={}, playerHealth={}, playerHitCounts={}, playerHeadHits={}, lastPunchTime=0;
 
-// Gorey sound system
 function goreSound(type){
   if(!audio) return;
   const t=audio.currentTime;
@@ -283,29 +304,27 @@ function goreSound(type){
       break;
     case 'head_explode':
       [0,20,50,100].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.type='sawtooth';o.frequency.setValueAtTime(200+Math.random()*100,t+d/1000);o.frequency.exponentialRampToValueAtTime(30,t+d/1000+.3);g.gain.setValueAtTime(.6,t+d/1000);g.gain.exponentialRampToValueAtTime(.001,t+d/1000+.4);o.connect(g).connect(audio.destination);o.start(t+d/1000);o.stop(t+d/1000+.4);});
-      sound(40,.5,'sine',.8,20); sound(120,.3,'square',.6,40);
       break;
     case 'punch_impact':
-      const o4=audio.createOscillator(),g4=audio.createGain();o4.type='triangle';o4.frequency.setValueAtTime(100,t);o4.frequency.exponentialRampToValueAtTime(30,t+.15);g4.gain.setValueAtTime(.5,t);g4.gain.exponentialRampToValueAtTime(.001,t+.15);o4.connect(g4).connect(audio.destination);o4.start(t);o4.stop(t+.15);
-      sound(200,.08,'sawtooth',.3,50);
+      const o4=audio.createOscillator(),g4=audio.createGain();o4.type='triangle';o4.frequency.setValueAtTime(120,t);o4.frequency.exponentialRampToValueAtTime(30,t+.15);g4.gain.setValueAtTime(.6,t);g4.gain.exponentialRampToValueAtTime(.001,t+.15);o4.connect(g4).connect(audio.destination);o4.start(t);o4.stop(t+.15);
       break;
   }
 }
 
 function grab(m,victims,lost){
-  const hand=[V(...m.l),V(...m.r)], grip=[0,1].map(i=>m.c[i][1]>.6);
+  const hand=[V(...m.l),V(...m.r)], grip=[0,1].map(i=>m.c[i][1]>.5||m.c[i][0]>.5);
   const fresh=grip.map((g,i)=>g&&!was[i]); was=grip;
   if(held&&(!grip[held.i]||!victims[held.id])){held=tear=null;return;}
   if(!held){
     for(const i of[0,1]) for(const id in victims)
-      if(!held&&fresh[i]&&hand[i].distanceTo(V(...victims[id].head).add(V(0,-.3,0)))<.65) held={id,i,stretch:0};
+      if(!held&&fresh[i]&&hand[i].distanceTo(V(...victims[id].head).add(V(0,-.3,0)))<.75) held={id,i,stretch:0};
     return;
   }
   const j=1-held.i, p=victims[held.id], l=lost[held.id]||{}, rel=hand[j].clone().sub(hand[held.i]);
   if(!grip[j]){tear=null;held.stretch=0;return;}
   if(!tear){
-    const head=V(...p.head), near=q=>hand[j].distanceTo(V(...q))<.3;
-    const part=hand[j].distanceTo(head)<.3?'head':!l.l&&near(p.l)?'l':!l.r&&near(p.r)?'r':hand[j].distanceTo(head.add(V(0,-.4,0)))<.55?'half':null;
+    const head=V(...p.head), near=q=>hand[j].distanceTo(V(...q))<.35;
+    const part=hand[j].distanceTo(head)<.35?'head':!l.l&&near(p.l)?'l':!l.r&&near(p.r)?'r':hand[j].distanceTo(head.add(V(0,-.4,0)))<.6?'half':null;
     if(part){
       tear={part,from:rel.clone(),stretchStart:rel.length()};
       held.stretch=0;
@@ -313,8 +332,7 @@ function grab(m,victims,lost){
   } else {
     const stretch=rel.distanceTo(tear.from);
     held.stretch=Math.max(held.stretch,stretch-tear.stretchStart);
-    // Stretch visualization handled in effects
-    if(stretch-tear.stretchStart>.45){
+    if(stretch-tear.stretchStart>.4){
       const e={n:++rips,id:held.id,part:tear.part,i:j,stretch:held.stretch}; tear=null; held=null;
       if(e.part==='head'||e.part==='half') held=null;
       return e;
@@ -322,7 +340,7 @@ function grab(m,victims,lost){
   }
 }
 
-// Punch detection function
+// Fixed & Robust Punch Detection
 function checkPunches(m, victims, dt) {
   const monsterHand = [V(...m.l), V(...m.r)];
   const now = performance.now() / 1000;
@@ -333,17 +351,17 @@ function checkPunches(m, victims, dt) {
     for (let hi = 0; hi < 2; hi++) {
       const handPos = monsterHand[hi];
       const dist = handPos.distanceTo(headPos);
-      const squeeze = m.c ? m.c[hi][2] : 0;
-      if (dist < .22 && squeeze > .7 && !(punchCooldowns[id] && punchCooldowns[id] > 0) && now - lastPunchTime > .2) {
+      const isSqueezing = m.c && (m.c[hi][1] > 0.4 || m.c[hi][0] > 0.4 || m.c[hi][2] > 0.4);
+      if (dist < 0.35 && (isSqueezing || dist < 0.22) && !(punchCooldowns[id] && punchCooldowns[id] > 0) && now - lastPunchTime > 0.15) {
         lastPunchTime = now;
-        punchCooldowns[id] = .8;
-        const isHead = dist < .14;
+        punchCooldowns[id] = 0.6;
+        const isHead = dist < 0.2;
         playerHitCounts[id] = (playerHitCounts[id] || 0) + 1;
         if (isHead) playerHeadHits[id] = (playerHeadHits[id] || 0) + 1;
 
         const dir = headPos.clone().sub(handPos).normalize();
-        const force = isHead ? 12 : 8;
-        ragdolls.push({id, pos: headPos.clone(), vel: dir.multiplyScalar(force), angVel: V(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).multiplyScalar(4), time: isHead ? 0 : 3, headExploded: isHead && playerHeadHits[id] >= 3, dead: playerHitCounts[id] >= 3 || (isHead && playerHeadHits[id] >= 3)});
+        const force = isHead ? 14 : 9;
+        ragdolls.push({id, pos: headPos.clone(), vel: dir.multiplyScalar(force), angVel: V(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).multiplyScalar(5), time: isHead ? 0 : 2.5, headExploded: isHead && playerHeadHits[id] >= 3, dead: playerHitCounts[id] >= 3 || (isHead && playerHeadHits[id] >= 3)});
 
         if (playerHitCounts[id] >= 3 || (isHead && playerHeadHits[id] >= 3)) {
           st.alive = st.alive.filter(i => i !== id);
@@ -355,6 +373,7 @@ function checkPunches(m, victims, dt) {
         } else {
           goreSound('punch_impact');
         }
+        spawnPunchBlood(headPos.clone(), dir);
         goreSound('meat_thud');
       }
     }
@@ -362,15 +381,30 @@ function checkPunches(m, victims, dt) {
   }
 }
 
+function cleanupRoundAssets(){
+  ragdolls.forEach(r => { if(r.parts) Object.values(r.parts).forEach(p => scene.remove(p)); });
+  ragdolls = [];
+  bloodPools.forEach(b => { if(b.mesh) scene.remove(b.mesh); });
+  bloodPools = [];
+  severedParts.forEach(p => { if(p.mesh) scene.remove(p.mesh); });
+  severedParts = [];
+  pulls.forEach(p => { if(p.piece) scene.remove(p.piece); p.strings.forEach(s => scene.remove(s)); });
+  pulls = [];
+  punchBlood.forEach(o => scene.remove(o));
+  punchBlood = [];
+  stretchLines.forEach(s => { if(s.line) scene.remove(s.line); });
+  stretchLines = [];
+}
+
 function rules(dt){
   const ids=Object.keys(poses);
   if(st.phase==='wait'){
-    st.note=ids.length<2?'Free roam: need 2+ players':'Press START on the computer';
+    st.note=ids.length<2?'Free roam: waiting for players / bots':'Press START on the computer';
     if(st.go&&ids.length>1){
+      cleanupRoundAssets();
       st.monster=ids[st.round++%ids.length];
       st.in=ids; st.alive=ids.filter(i=>i!==st.monster);
       st.phase='play'; st.t=128; held=tear=null; st.lost={};
-      ragdolls=[]; bloodPools=[]; severedParts=[];
       playerHealth={}; playerHitCounts={}; playerHeadHits={}; punchCooldowns={};
     }
     st.go=false; return;
@@ -379,13 +413,10 @@ function rules(dt){
   st.alive=st.alive.filter(i=>poses[i]);
   const m=poses[st.monster];
 
-  // Update punch cooldowns
   for(const id in punchCooldowns) if(punchCooldowns[id]>0) punchCooldowns[id]-=dt;
 
   if(m&&st.t<120){
     const v={}; st.alive.forEach(i=>v[i]=poses[i]);
-
-    // Punch detection (for monster)
     checkPunches(m,v,dt);
 
     const r=grab(m,v,st.lost);
@@ -393,13 +424,11 @@ function rules(dt){
       st.rip=r;
       if(r.part==='l'||r.part==='r'){
         (st.lost[r.id]=st.lost[r.id]||{})[r.part]=true;
-        // Create severed limb that can be thrown
         const victimPoses=poses[r.id];
         const limbPos=r.part==='l'?V(...victimPoses.l):V(...victimPoses.r);
         severedParts.push({id:r.id,part:r.part,pos:limbPos.clone(),vel:V(),angVel:V(Math.random()-0.5,Math.random()-0.5,Math.random()-0.5).multiplyScalar(3),heldBy:st.monster,hand:r.i,time:0,limp:true});
       }else{
         st.alive=st.alive.filter(i=>i!==r.id);
-        // Full body ragdoll on death
         const victimPoses=poses[r.id];
         ragdolls.push({id:r.id,pos:V(...victimPoses.head),vel:V(),angVel:V(),time:999,dead:true,fullBody:true,headExploded:r.part==='head'});
         if(r.part==='head') spawnHeadExplosion(V(...victimPoses.head),V());
@@ -408,39 +437,31 @@ function rules(dt){
     st.held=held&&held.id; st.carry=held?(held.i?m.r:m.l):null;
   }
 
-  // Update ragdolls
   for(let i=ragdolls.length-1;i>=0;i--){
     const r=ragdolls[i];
     if(r.time>0 && r.time<999){
       r.vel.y-=9.8*dt; r.pos.addScaledVector(r.vel,dt); r.time-=dt;
-      // Ground collision
       if(r.pos.y<1){r.pos.y=1; r.vel.y=Math.abs(r.vel.y)*.3; r.vel.x*=.7; r.vel.z*=.7;}
     }
     if(r.time<=0 && r.time<999){
-      // Get up
       ragdolls.splice(i,1);
       if(playerHitCounts[r.id]) playerHitCounts[r.id]=0;
       if(playerHeadHits[r.id]) playerHeadHits[r.id]=0;
     }
   }
 
-  // Update severed parts
   for(const p of severedParts){
     if(p.heldBy===myId){
-      // Held by local player - follow hand but limp
       const handPos=world(poses[myId]?poses[myId][p.hand==='left'?'l':'r']:[0,0,0]);
       p.pos.lerp(handPos,.3);
       p.angVel.multiplyScalar(.95);
     }else if(p.heldBy!==null){
-      // Held by another player - interpolate
     }else{
-      // Thrown/dropped - physics
       p.vel.y-=9.8*dt; p.pos.addScaledVector(p.vel,dt);
       if(p.pos.y<.3){p.pos.y=.3; p.vel.y=Math.abs(p.vel.y)*.2; p.vel.multiplyScalar(.5);}
     }
   }
 
-  // Update blood pools
   for(let i=bloodPools.length-1;i>=0;i--){
     bloodPools[i].life-=dt;
     if(bloodPools[i].life<=0) bloodPools.splice(i,1);
@@ -449,10 +470,11 @@ function rules(dt){
   if(!m||!st.alive.length||st.t<=0){
     st.note=!m?'Monster left':st.alive.length?'Survivors win!':'Monster wins!';
     st.phase='wait'; st.monster=st.held=null; st.lost={};
+    cleanupRoundAssets(); // Clean up bodies, ragdolls, blood at round end
   }
 }
 
-// Gorilla movement
+// Gorilla movement with shorter lower body collision
 const grips=[0,1].map(i=>{
   const g=renderer.xr.getControllerGrip(i), c=renderer.xr.getController(i);
   c.addEventListener('connected',e=>g.userData.src=e.data);
@@ -461,7 +483,7 @@ const grips=[0,1].map(i=>{
 const hands={left:{touch:false,pos:V()},right:{touch:false,pos:V()}};
 const vel=V(), history=[];
 const HAND=.08;
-function push(p,r){ // shortest vector that moves a sphere out of the map
+function push(p,r){
   const total=V(), q=p.clone();
   for(const b of boxes){
     if(b.distanceToPoint(q)>r) continue;
@@ -470,7 +492,7 @@ function push(p,r){ // shortest vector that moves a sphere out of the map
     let best=null;
     for(const a of['x','y','z']) for(const d of[e.min[a]-q[a],e.max[a]-q[a]])
       if(!best||Math.abs(d)<Math.abs(best.d)) best={a,d};
-    const d=best.d-Math.sign(best.d)*.002; // stay just touching
+    const d=best.d-Math.sign(best.d)*.002;
     q[best.a]+=d; total[best.a]+=d;
   }
   return total;
@@ -489,13 +511,11 @@ function move(dt,head){
     const s=g.userData.src; if(!s||!hands[s.handedness]) continue;
     const h=hands[s.handedness];
     if(((st.lost||{})[myId]||{})[s.handedness[0]]){h.touch=false;continue;}
-    // monster gets longer arms
     const l=g.position.clone().sub(head).multiplyScalar(monster?1.4:1).add(head);
     local[s.handedness]=l;
     const raw=world(l), out=push(raw,HAND);
     const lift=h.prev?l.clone().sub(h.prev).divideScalar(dt).applyQuaternion(rig.quaternion):V();
     h.prev=l.clone();
-    // let go as soon as the hand pulls away or stretches too far
     if(out.lengthSq()>0&&lift.dot(out.clone().normalize())<.3&&!(h.touch&&h.pos.distanceTo(raw)>.6)){
       if(!h.touch){
         h.pos.copy(raw).add(out);
@@ -516,7 +536,8 @@ function move(dt,head){
     }
   }
   if(n) rig.position.add(fix.divideScalar(n));
-  for(const dy of[0,-.45]) rig.position.add(push(world(head).add(V(0,dy,0)),.18));
+  // Shorter lower body collision (reduced offset from -.45 to -.25)
+  for(const dy of[0,-.25]) rig.position.add(push(world(head).add(V(0,dy,0)),.18));
   if(n){
     history.push(rig.position.clone().sub(start).divideScalar(dt));
     if(history.length>6) history.shift();
@@ -525,10 +546,10 @@ function move(dt,head){
     history.forEach(v=>vel.add(v));
     vel.divideScalar(history.length).multiplyScalar(monster?1.55:1.4).clampLength(0,monster?11:9.5);
     history.length=0;
-  } else if(push(world(head).add(V(0,-.47,0)),.18).y>0){
+  } else if(push(world(head).add(V(0,-.3,-.3)),.18).y>0){
     const k=Math.exp(-3*dt); vel.set(vel.x*k,Math.max(0,vel.y),vel.z*k);
   }
-  const feet=world(head).add(V(0,-.8,0));
+  const feet=world(head).add(V(0,-.6,0));
   if(pads.some(p=>[feet,...Object.values(local).map(world)].some(q=>q.distanceTo(p)<1.1))&&vel.y<5){vel.y=11;hands.left.touch=hands.right.touch=false;history.length=0;}
   if(rig.position.y<-5){rig.position.set(0,1,0);vel.set(0,0,0);}
   return local;
@@ -567,7 +588,7 @@ function buzz(i,power=.5,ms=40){
   for(const g of grips){const x=g.userData.src;
     if(x&&(x.handedness==='right'?1:0)===i) x.gamepad?.hapticActuators?.[0]?.pulse(power,ms);}
 }
-setInterval(()=>{ // background music
+setInterval(()=>{
   const n=[110,131,165,131,104,131,156,131][beat++%8];
   sound(n*2,.5,'triangle',.04); if(beat%4===1) sound(n/2,1.6,'sine',.12);
 },420);
@@ -608,7 +629,7 @@ function press(x,y){
   sound(880,.06,'square',.08);
 }
 
-// Test room with a practice gorilla
+// Test room with practice gorilla
 box(200,-.5,0,12,1,12,'stone');
 box(200,2,-6,12,4,.5,'stone',true); box(200,-.5,-12,12,1,12,'stone');
 [[200,6,12,.5],[194,0,.5,12],[206,0,.5,12]].forEach(([x,z,w,d])=>box(x,2,z,w,4,d,'bark'));
@@ -619,7 +640,7 @@ function limbs(a,l={}){
   if(l.head) a.head.visible=a.torso.visible=false;
   if(l.half) a.head.visible=a.torso.visible=false;
 }
-function reflect(a,p,monster){ // mirror image across the glass
+function reflect(a,p,monster){
   a.all.forEach(o=>o.visible=testing&&!!p); if(!testing||!p) return;
   const m=v=>[v[0],v[1],-11.5-v[2]], q=r=>[-r[0],-r[1],r[2],r[3]], c=p.c||[[0,0,0],[0,0,0]];
   style(a,monster,false);
@@ -629,11 +650,9 @@ let dlost={};
 const home={head:[200,1.3,-2],l:[200.5,.7,-2],r:[199.5,.7,-2]};
 const dp={head:[200,1.3,-2],q:[0,1,0,0],l:[200.5,.7,-2],r:[199.5,.7,-2],lq:idle,rq:idle};
 
-// Materials for gore
-const bloodMat=mat(0x8b0000,null,{emissive:0x330000}), goreMat=mat(0x5a1a1a,null,{emissive:0x2a0a0a}), brainMat=mat(0x8b4513,null,{emissive:0x331a0a}), boneMat=mat(0xffffff,null,{emissive:0x444444}), eyeMat=mat(0x000000,null,{emissive:0x111111});
+const bloodMat=mat(0x8b0000,null,{emissive:0x330000}), goreMat=mat(0x5a1a1a,null,{emissive:0x2a0a0a}), brainMat=mat(0x8b4513,null,{emissive:0x331a0a}), boneMat=mat(0xffffff,null,{emissive:0x444444});
 const pulls=[], stretchLines=[], punchBlood=[];
 
-// Stretch visualization during ripping - elongates the actual limb
 let stretchSoundPlayed=false;
 function updateStretchVisuals(dt){
   if(held&&tear){
@@ -647,7 +666,6 @@ function updateStretchVisuals(dt){
     const stretch=handPos.distanceTo(targetPos);
     stretchLines.push({start:targetPos.clone(),end:handPos.clone(),stretch,t:.3});
 
-    // Visually stretch the victim's actual limb/head toward the monster hand
     const vAvatar = held.id === myId ? me : others[held.id];
     if(vAvatar){
       if(tear.part === 'l') { vAvatar.l.position.lerp(handPos, 0.5); }
@@ -665,7 +683,6 @@ function updateStretchVisuals(dt){
   }
 }
 
-// Spawn blood on surfaces (decals)
 function spawnBloodDecal(pos,normal,size=.3){
   const geo=new THREE.RingGeometry(0,size,16);
   const mat=new THREE.MeshBasicMaterial({color:0x4a0000,transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide});
@@ -677,33 +694,29 @@ function spawnBloodDecal(pos,normal,size=.3){
   bloodPools.push({mesh:decal,life:120+Math.random()*60});
 }
 
-// Punch blood spray - decals only (no physical liquid blood spheres)
-function spawnPunchBlood(pos,vel,isHead){
-  spawnBloodDecal(pos.add(V(0,-.3,0)),V(0,1,0),.25+Math.random()*.15);
+function spawnPunchBlood(pos,dir){
+  spawnBloodDecal(pos.add(V(0,-.2,0)),V(0,1,0),.3+Math.random()*.2);
 }
 
 function spawnHeadExplosion(pos,vel){
   goreSound('head_explode');
-  for(let i=0;i<4;i++){
+  for(let i=0;i<5;i++){
     const o=ball(scene,.02+Math.random()*.03,boneMat);
     o.position.copy(pos);
     o.userData.v=V(Math.random()*3-1.5,Math.random()*2+1,Math.random()*3-1.5);
     o.userData.rot=V(Math.random()-0.3,Math.random()-0.3,Math.random()-0.3);
     o.userData.life=3;
-    o.userData.isBone=true;
     punchBlood.push(o);
   }
-  spawnBloodDecal(pos.add(V(0,-.3,0)),V(0,1,0),.5);
+  spawnBloodDecal(pos.add(V(0,-.3,0)),V(0,1,0),.6);
 }
 
-// Limb rip with stretching - no liquid blood spheres
 function pull(r,a,puller){
   if(!a) return;
   const src=r.part==='head'?a.head:r.part==='half'?a.torso:a[r.part];
   const piece=src.clone(); piece.visible=true;
   piece.traverse(o=>{if(o.material){o.material=o.material.clone();o.material.transparent=false;o.material.opacity=1;o.material.emissive=new THREE.Color(0x330000);}});
   scene.add(piece);
-  // Tendons only
   const stringsCount=12;
   const strings=Array.from({length:stringsCount},()=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,1,4),goreMat);scene.add(o);return o;});
   pulls.push({piece,strings,blood:[],chunks:[],from:src.position.clone(),puller,i:r.i,t:2.5,part:r.part,stretch:r.stretch||0});
@@ -713,23 +726,15 @@ function pull(r,a,puller){
 
 function effects(dt){
   updateStretchVisuals(dt);
-
   if(st.rip&&st.rip.n!==seen){
     seen=st.rip.n; const r=st.rip;
     pull(r,r.id===myId?me:others[r.id],st.monster===myId?me:others[st.monster]);
     if(r.id===myId||st.monster===myId){buzz(0,1,300);buzz(1,1,300);}
   }
-
-  // Render stretch lines
-  for(const s of stretchLines){
-    // Stretch lines rendered in tick
-  }
-
   for(let k=pulls.length-1;k>=0;k--){
     const p=pulls[k]; p.t-=dt;
     if(p.puller) p.piece.position.copy((p.i?p.puller.r:p.puller.l).position);
     const left=Math.max(.1,p.t/4);
-    // Tendons stretching
     p.strings.forEach((o,n)=>{
       const j=V(Math.sin(n*2.4),Math.cos(n*2.4),Math.sin(n)).multiplyScalar(.04+n*.008);
       const start=p.from.clone().add(j), end=p.piece.position.clone().addScaledVector(j,.5);
@@ -738,21 +743,14 @@ function effects(dt){
       if(n>=7) limb(p.strings[n-7],p.from.clone().add(j),mid);
       o.scale.x=o.scale.z=left*(.5+n%3);
     });
-    // Blood spray with ground collision
-    p.blood.forEach(o=>{o.userData.v.y-=9.8*dt;o.position.addScaledVector(o.userData.v,dt);o.userData.v.multiplyScalar(.98);o.userData.life-=dt;
-      if(o.position.y<.1&&o.userData.v.y<0){o.position.y=.1;o.userData.v.y=Math.abs(o.userData.v.y)*.3;spawnBloodDecal(o.position.clone(),V(0,1,0),.1+Math.random()*.2);}});
-    p.chunks.forEach(o=>{o.userData.v.y-=9.8*dt;o.position.addScaledVector(o.userData.v,dt);o.rotation.x+=o.userData.rot.x*dt*10;o.rotation.y+=o.userData.rot.y*dt*10;o.rotation.z+=o.userData.rot.z*dt*10;o.userData.life-=dt;
-      if(o.position.y<.15&&o.userData.v.y<0){o.position.y=.15;o.userData.v.y=Math.abs(o.userData.v.y)*.2;o.userData.v.multiplyScalar(.5);}});
-    if(p.t<=0){scene.remove(p.piece,...p.strings,...p.blood,...p.chunks);pulls.splice(k,1);}
+    if(p.t<=0){scene.remove(p.piece,...p.strings);pulls.splice(k,1);}
   }
 
-  // Punch blood particles
   for(let i=punchBlood.length-1;i>=0;i--){
     const o=punchBlood[i];
     if(!o) continue;
     o.userData.v.y-=9.8*dt;
     o.position.addScaledVector(o.userData.v,dt);
-    if(o.userData.slow) o.userData.v.multiplyScalar(o.userData.slow);
     o.userData.life-=dt;
     if(o.position.y<.15||o.userData.life<=0){
       if(o.position.y<.15) spawnBloodDecal(o.position.clone(),V(0,1,0),.08);
@@ -761,13 +759,13 @@ function effects(dt){
     }
   }
 
-  // Blood pools fade
   for(let i=bloodPools.length-1;i>=0;i--){
     bloodPools[i].life-=dt;
     bloodPools[i].mesh.material.opacity=Math.max(0,bloodPools[i].life/120*.8);
     if(bloodPools[i].life<=0){scene.remove(bloodPools[i].mesh);bloodPools.splice(i,1);}
   }
 }
+
 function interact(mine){
   [mine.l,mine.r].forEach((q,i)=>{
     const d=V(...q).sub(screen.position);
@@ -782,7 +780,7 @@ function interact(mine){
     if(held){
       const move=V(...(held.i?mine.r:mine.l)).add(V(0,.3,0)).sub(V(...dp.head));
       for(const k of['head','l','r']) dp[k]=V(...dp[k]).add(move).toArray();
-    } else if(dp.head[1]>1.3){ // dropped: fall back to the floor
+    } else if(dp.head[1]>1.3){
       const d=Math.min(.05,dp.head[1]-1.3); for(const k of['head','l','r']) dp[k]=[dp[k][0],dp[k][1]-d,dp[k][2]];
     }
     if(r){
@@ -791,12 +789,11 @@ function interact(mine){
       else dummyBack=3;
     }
   }
-  // Check for grip release to throw severed parts
   for(const p of severedParts){
     if(p.heldBy===myId){
       const handName=p.hand?'r':'l';
       const gripVal=poses[myId]?poses[myId].c[p.hand]:[0,0,0];
-      if(gripVal[2]<.3){ // released grip trigger
+      if(gripVal[2]<.3){
         p.heldBy=null;
         const handPos=world(poses[myId]?poses[myId][handName]:p.pos);
         const throwVel=handPos.clone().sub(p.pos).multiplyScalar(15);
@@ -807,15 +804,11 @@ function interact(mine){
   }
 }
 
-// Create ragdoll meshes
 function createRagdollParts(pose,isMonster){
   const parts={};
   const mats=isMonster?[mat(0xffffff,T.flesh)]:[mat(0xffffff,T.fur),mat(0xffffff,T.hide),mat(0x0c0808),mat(0xd9d0b8)];
-  // Head
   parts.head=new THREE.Mesh(new THREE.SphereGeometry(.18,8,6),mats[0]); parts.head.position.fromArray(pose.head);
-  // Torso
   parts.torso=new THREE.Mesh(new THREE.SphereGeometry(.24,8,6),mats[0]); parts.torso.position.fromArray(pose.head).add(V(0,-.4,0)); parts.torso.scale.set(1.3,1,1);
-  // Limbs
   parts.l=new THREE.Mesh(new THREE.CylinderGeometry(.06,.05,.6,8),mats[0]); parts.l.position.fromArray(pose.l);
   parts.r=new THREE.Mesh(new THREE.CylinderGeometry(.06,.05,.6,8),mats[0]); parts.r.position.fromArray(pose.r);
   parts.ll=new THREE.Mesh(new THREE.CylinderGeometry(.08,.07,.8,8),mats[0]); parts.ll.position.fromArray(pose.l).add(V(0,-.7,0));
@@ -829,7 +822,7 @@ function tick(time,frame){
   if(st.phase==='play'&&st.round!==lastRound){
     lastRound=st.round; vel.set(0,0,0);
     const a=Math.random()*6.28;
-    rig.position.set(st.monster===myId?0:Math.cos(a)*22,.1,st.monster===myId?0:Math.sin(a)*22);
+    rig.position.set(st.monster===myId?0:Math.cos(a)*30,.1,st.monster===myId?0:Math.sin(a)*30);
   }
   const frozen=st.phase==='play'&&st.monster===myId&&st.t>120;
   const pose_=frame&&frame.getViewerPose(renderer.xr.getReferenceSpace());
@@ -863,18 +856,17 @@ function tick(time,frame){
   if(dummyBack>0&&(dummyBack-=dt)<=0){dlost={};Object.assign(dp,home);}
   style(dummy,false,dummyBack>0); pose(dummy,dp); limbs(dummy,dlost.dummy);
   reflect(refl[0],poses[myId],testing); reflect(refl[1],dp,false); limbs(refl[1],dlost.dummy&&{l:dlost.dummy.r,r:dlost.dummy.l});
-  if(!renderer.xr.isPresenting){rig.rotation.y+=dt*.08;camera.position.set(0,12,34);camera.rotation.x=-.3;}
+  if(!renderer.xr.isPresenting){rig.rotation.y+=dt*.06;camera.position.set(0,16,42);camera.rotation.x=-.35;}
   if(time-send>50){
     send=time;
     if(isHost) Object.values(conns).forEach(c=>c.open&&c.send({st,poses}));
     else if(hostConn&&hostConn.open&&poses[myId]) hostConn.send(poses[myId]);
   }
 
-  // Handle severed part throwing - release on grip release
   for(const p of severedParts){
     if(p.heldBy===myId){
       const grip=poses[myId]?poses[myId].c[p.hand]:[0,0,0];
-      if(grip[2]<.3){ // released grip
+      if(grip[2]<.3){
         p.heldBy=null;
         const handName=p.hand?'r':'l';
         const handVel=world(poses[myId][handName]).clone().sub(p.pos).multiplyScalar(10);
@@ -883,7 +875,6 @@ function tick(time,frame){
     }
   }
 
-  // Update & render ragdolls
   for(let i=ragdolls.length-1;i>=0;i--){
     const r=ragdolls[i];
     if(!r.parts){
@@ -891,21 +882,18 @@ function tick(time,frame){
       r.parts=createRagdollParts(victimPoses,r.id===st.monster);
     }
     if(r.time>0 && r.time<999){
-      // Physics
       for(const [name,part] of Object.entries(r.parts)){
         part.userData.vel.y-=9.8*dt;
         part.position.addScaledVector(part.userData.vel,dt);
         part.rotation.x+=part.userData.angVel.x*dt;
         part.rotation.y+=part.userData.angVel.y*dt;
         part.rotation.z+=part.userData.angVel.z*dt;
-        // Ground collision
         if(part.position.y<.3){
           part.position.y=.3;
           part.userData.vel.y=Math.abs(part.userData.vel.y)*.3;
           part.userData.vel.multiplyScalar(.7);
         }
       }
-      // Apply initial velocity to head
       if(r.time>2.9 && r.vel.length()>0){
         r.parts.head.userData.vel.copy(r.vel);
         r.vel.set(0,0,0);
@@ -913,18 +901,15 @@ function tick(time,frame){
       r.time-=dt;
     }
     if(r.time<=0 && r.time<999){
-      // Get up - remove ragdoll
       for(const part of Object.values(r.parts)) scene.remove(part);
       ragdolls.splice(i,1);
     }
   }
 
-  // Update & render severed parts
   for(let i=severedParts.length-1;i>=0;i--){
     const p=severedParts[i];
     if(!p.mesh){
-      // Create limp limb mesh
-      const geo=new THREE.CylinderGeometry(p.part==='l'?.06:.06,p.part==='l'?.05:.05,.6,8);
+      const geo=new THREE.CylinderGeometry(.06,.05,.6,8);
       p.mesh=new THREE.Mesh(geo,goreMat); p.mesh.position.copy(p.pos); scene.add(p.mesh);
       p.mesh.userData={vel:V(),angVel:p.angVel.clone()};
     }
@@ -933,9 +918,7 @@ function tick(time,frame){
     p.mesh.rotation.x+=p.mesh.userData.angVel.x*dt;
     p.mesh.rotation.y+=p.mesh.userData.angVel.y*dt;
     p.mesh.rotation.z+=p.mesh.userData.angVel.z*dt;
-    // Limp - no rigid orientation, just flop
     p.mesh.userData.angVel.multiplyScalar(.98);
-    // Ground
     if(p.mesh.position.y<.15){
       p.mesh.position.y=.15;
       p.mesh.userData.vel.y=Math.abs(p.mesh.userData.vel.y)*.2;
@@ -944,7 +927,6 @@ function tick(time,frame){
     }
   }
 
-  // Render stretch lines
   for(const s of stretchLines){
     if(!s.line){
       s.line=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,1,4),goreMat);
@@ -956,7 +938,6 @@ function tick(time,frame){
     s.line.quaternion.setFromUnitVectors(V(0,1,0),dir.normalize());
     s.line.material.opacity=s.t/2*.5;
   }
-  // Clean old stretch lines
   for(let i=stretchLines.length-1;i>=0;i--) if(stretchLines[i].t<=0){if(stretchLines[i].line) scene.remove(stretchLines[i].line); stretchLines.splice(i,1);}
 
   const out=id=>st.phase==='play'&&id!==st.monster&&!st.alive.includes(id);
@@ -973,9 +954,8 @@ function tick(time,frame){
   }
   for(const id in others) if(!poses[id]){scene.remove(...others[id].all);delete others[id];}
   style(me,testing||st.monster===myId,out(myId));
-// LOCAL PLAYER: always hide head/torso in VR (first-person view)
-me.head.visible=me.torso.visible=false;
-const mine=(st.lost||{})[myId]; limbs(me,mine);
+  me.head.visible=me.torso.visible=false;
+  const mine=(st.lost||{})[myId]; limbs(me,mine);
   if(mine&&mine.l) hud.position.copy(me.r.position).y+=.14;
   if(peer){
     const s=Math.ceil(st.t);
@@ -984,7 +964,7 @@ const mine=(st.lost||{})[myId]; limbs(me,mine);
       out(myId)?'Caught. Watch until next round':(frozen?'Hide! ':'Survive! ')+Math.min(s,120)+'s');
   }
 }
-// Always draw the scene, and show any game error in front of the player
+
 let failed='';
 renderer.setAnimationLoop((time,frame)=>{
   if(frame) frames++;
