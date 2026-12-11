@@ -973,8 +973,9 @@ function tick(time,frame){
   }
   for(const id in others) if(!poses[id]){scene.remove(...others[id].all);delete others[id];}
   style(me,testing||st.monster===myId,out(myId));
-  me.head.visible=me.torso.visible=false;
-  const mine=(st.lost||{})[myId]; limbs(me,mine);
+// LOCAL PLAYER: always hide head/torso in VR (first-person view)
+me.head.visible=me.torso.visible=false;
+const mine=(st.lost||{})[myId]; limbs(me,mine);
   if(mine&&mine.l) hud.position.copy(me.r.position).y+=.14;
   if(peer){
     const s=Math.ceil(st.t);
