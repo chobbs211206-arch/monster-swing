@@ -347,24 +347,66 @@ let ragdolls=[], bloodPools=[], severedParts=[], punchCooldowns={}, playerHealth
 function goreSound(type){
   if(!audio) return;
   let t=audio.currentTime;
+  let rndF=f=>f*(0.85+Math.random()*0.3);
+
   switch(type){
     case 'wet_tear':
-      [0,30,80,150].forEach(d=>{let o=audio.createOscillator(),g=audio.createGain();o.type='sawtooth';o.frequency.setValueAtTime(120+Math.random()*80,t+d/1000);o.frequency.exponentialRampToValueAtTime(40,t+d/1000+.15);g.gain.setValueAtTime(.4,t+d/1000);g.gain.exponentialRampToValueAtTime(.001,t+d/1000+.2);o.connect(g).connect(audio.destination);o.start(t+d/1000);o.stop(t+d/1000+.2);});
+      [0,30,80,150].forEach(d=>{
+        let o=audio.createOscillator(),g=audio.createGain();
+        o.type='sawtooth'; o.frequency.setValueAtTime(rndF(120+Math.random()*80),t+d/1000);
+        o.frequency.exponentialRampToValueAtTime(rndF(30),t+d/1000+.15);
+        g.gain.setValueAtTime(.4,t+d/1000); g.gain.exponentialRampToValueAtTime(.001,t+d/1000+.2);
+        o.connect(g).connect(audio.destination); o.start(t+d/1000); o.stop(t+d/1000+.2);
+      });
+      sound(rndF(60),.12,'sine',.4,rndF(20),t);
       break;
+
     case 'bone_snap':
-      let o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.setValueAtTime(80,t);o.frequency.exponentialRampToValueAtTime(30,t+.1);g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.15);
+      let o=audio.createOscillator(),g=audio.createGain();
+      o.type='square'; o.frequency.setValueAtTime(rndF(100),t);
+      o.frequency.exponentialRampToValueAtTime(rndF(25),t+.12);
+      g.gain.setValueAtTime(.6,t); g.gain.exponentialRampToValueAtTime(.001,t+.15);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t+.15);
+      sound(rndF(800),.03,'square',.35,rndF(40),t);
       break;
+
     case 'blood_spray':
-      let o2=audio.createOscillator(),g2=audio.createGain();o2.type='sawtooth';o2.frequency.setValueAtTime(200,t);o2.frequency.exponentialRampToValueAtTime(30,t+.3);g2.gain.setValueAtTime(.3,t);g2.gain.exponentialRampToValueAtTime(.001,t+.3);o2.connect(g2).connect(audio.destination);o2.start(t);o2.stop(t+.3);
+      let o2=audio.createOscillator(),g2=audio.createGain();
+      o2.type='sawtooth'; o2.frequency.setValueAtTime(rndF(220),t);
+      o2.frequency.exponentialRampToValueAtTime(rndF(35),t+.3);
+      g2.gain.setValueAtTime(.35,t); g2.gain.exponentialRampToValueAtTime(.001,t+.3);
+      o2.connect(g2).connect(audio.destination); o2.start(t); o2.stop(t+.3);
       break;
+
     case 'meat_thud':
-      let o3=audio.createOscillator(),g3=audio.createGain();o3.type='sine';o3.frequency.setValueAtTime(60,t);o3.frequency.exponentialRampToValueAtTime(20,t+.2);g3.gain.setValueAtTime(.6,t);g3.gain.exponentialRampToValueAtTime(.001,t+.2);o3.connect(g3).connect(audio.destination);o3.start(t);o3.stop(t+.2);
+      let o3=audio.createOscillator(),g3=audio.createGain();
+      o3.type='sine'; o3.frequency.setValueAtTime(rndF(70),t);
+      o3.frequency.exponentialRampToValueAtTime(rndF(20),t+.22);
+      g3.gain.setValueAtTime(.7,t); g3.gain.exponentialRampToValueAtTime(.001,t+.22);
+      o3.connect(g3).connect(audio.destination); o3.start(t); o3.stop(t+.22);
+      sound(rndF(180),.06,'sawtooth',.3,rndF(50),t);
       break;
+
     case 'head_explode':
-      [0,20,50,100].forEach(d=>{let o=audio.createOscillator(),g=audio.createGain();o.type='sawtooth';o.frequency.setValueAtTime(200+Math.random()*100,t+d/1000);o.frequency.exponentialRampToValueAtTime(30,t+d/1000+.3);g.gain.setValueAtTime(.6,t+d/1000);g.gain.exponentialRampToValueAtTime(.001,t+d/1000+.4);o.connect(g).connect(audio.destination);o.start(t+d/1000);o.stop(t+d/1000+.4);});
+      [0,20,50,100].forEach(d=>{
+        let o=audio.createOscillator(),g=audio.createGain();
+        o.type='sawtooth'; o.frequency.setValueAtTime(rndF(220+Math.random()*120),t+d/1000);
+        o.frequency.exponentialRampToValueAtTime(rndF(25),t+d/1000+.3);
+        g.gain.setValueAtTime(.7,t+d/1000); g.gain.exponentialRampToValueAtTime(.001,t+d/1000+.4);
+        o.connect(g).connect(audio.destination); o.start(t+d/1000); o.stop(t+d/1000+.4);
+      });
+      sound(rndF(40),.5,'sine',.8,rndF(20),t);
+      sound(rndF(120),.3,'square',.6,rndF(40),t);
+      sound(rndF(320),.08,'sawtooth',.5,rndF(90),t);
       break;
+
     case 'punch_impact':
-      let o4=audio.createOscillator(),g4=audio.createGain();o4.type='triangle';o4.frequency.setValueAtTime(120,t);o4.frequency.exponentialRampToValueAtTime(30,t+.15);g4.gain.setValueAtTime(.6,t);g4.gain.exponentialRampToValueAtTime(.001,t+.15);o4.connect(g4).connect(audio.destination);o4.start(t);o4.stop(t+.15);
+      let o4=audio.createOscillator(),g4=audio.createGain();
+      o4.type='triangle'; o4.frequency.setValueAtTime(rndF(130),t);
+      o4.frequency.exponentialRampToValueAtTime(rndF(30),t+.15);
+      g4.gain.setValueAtTime(.7,t); g4.gain.exponentialRampToValueAtTime(.001,t+.15);
+      o4.connect(g4).connect(audio.destination); o4.start(t); o4.stop(t+.15);
+      sound(rndF(220),.08,'sawtooth',.35,rndF(40),t);
       break;
   }
 }
