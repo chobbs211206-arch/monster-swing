@@ -92,59 +92,52 @@ function tree(x,z,h){
   shape(new THREE.ConeGeometry(2.1,2.8,9),M.leaf,x,h+1.6,z);
 }
 
-// Expanded map: 180x180 ground & extensive terrain features
+// Map restart: essential structures only
+// Ground plane
 box(0,-.5,0,180,1,180,'grass');
-[[0,90,180,1],[0,-90,180,1],[90,0,1,180],[-90,0,1,180]].forEach(([x,z,w,d])=>box(x,8,z,w,16,d,'stone'));
 
-// Multiple forest zones, giant climbing trees, ridges, ruins, and platforms
-for(let x=-75;x<=75;x+=12) for(let z=-75;z<=75;z+=12){
-  const px=x+rnd()*6-3, pz=z+rnd()*6-3, r=Math.hypot(px,pz);
-  if(r>12&&(r<25||r>35)) tree(px,pz,4+rnd()*4);
-}
-// Platform in gazebo area - raised stone platform
-box(0,8,0,10,2,10,'stone'); // raised platform
-box(0,9,0,9.6,1,9.6,'stone'); // platform top surface
+// Essential wall boundaries around play area
+// Outer perimeter walls
+box(-90,2,90,18,4,18,'stone'); // back wall
+box(90,2,90,18,4,18,'stone');   // front wall
+box(90,2,-90,18,4,18,'stone');  // right wall
+box(-90,2,-90,18,4,18,'stone'); // left wall
 
-// Raised computer area on the platform
-box(3.9,9.5,-2.4,.8,.4,1.4,'stone'); // computer base raised
-box(0,10.4,-2.7,1.6,1.4,.3,'stone'); // computer screen base raised
+// Inner corner pillars
+box(-88,6,88,4,10,4,'stone');
+box(88,6,88,4,10,4,'stone');
+box(88,6,-88,4,10,4,'stone');
+box(-88,6,-88,4,10,4,'stone');
 
-// Stone formations around gazebo perimeter
-for(const x of[-3,-1,1,3]) for(const z of[-3,-1,1,3]) box(x,7,z,1,6,1,'stone');
-// Subtle terrain variations: hills and dips for rough ground
-// Front-left hill area
-for(let i=0;i<8;i++){
-  const a=rnd()*6.28,r=12+rnd()*20,h=.5+rnd()*2;
-  const x=(-60)+rnd()*20, z=(-60)+rnd()*20;
-  box(x, h/2, z, 3+rnd()*5, h, 3+rnd()*5, 'stone');
+// Central platform base
+box(0,2,0,20,2,20,'stone'); // raised platform foundation
+
+// Staircase leading to platform
+// Steps going up from ground to platform at y=20
+for(let i=0; i<5; i++){
+  const stepHeight = 2 + i*2; // steps get higher
+  const stepDepth = 4 - i*0.5; // steps get deeper
+  box(0, stepHeight, -8 + i*3, 4, 2, stepDepth,'stone');
 }
-// Front-right hill area
-for(let i=0;i<6;i++){
-  const a=rnd()*6.28,r=15+rnd()*25,h=.7+rnd()*2.5;
-  const x=(55)+rnd()*20, z=(-40)+rnd()*20;
-  box(x, h/2, z, 4+rnd()*6, h, 4+rnd()*6, 'stone');
+
+// Platform at top of staircase
+box(0,10,0,16,2,16,'stone'); // main platform
+
+// Computer tower on platform
+box(2.5,11,-4,.8,.4,1.4,'stone'); // computer base
+box(0,11.9,-4.7,1.6,1.4,.3,'stone'); // computer screen
+
+// Name/code input area structure
+box(-5,9,0,2,2,8,'stone');  // code input back wall
+box(5,9,0,2,2,8,'stone');   // code input back wall (mirror)
+
+// Column supports for platform
+for(const z of[-8,8]){
+  for(const x of[-6,6]){
+    box(x,5,z,2,6,2,'stone');
+  }
 }
-// Central dip/depression (lower area for variety)
-const dipPositions = [
-  [-20, -20], [20, -20], [-20, 20], [20, 20],
-  [10, 10], [-10, -10], [30, -30], [-30, 30]
-];
-for(const [dx, dz] of dipPositions){
-  const h = .3 + rnd()*1.5;
-  box(dx, h/2, dz, 5+rnd()*8, h, 5+rnd()*8, 'stone');
-}
-// Right ridge area
-for(let i=0;i<5;i++){
-  const h = 1 + rnd()*3;
-  const x = 70 + rnd()*15, z = (25)+rnd()*15;
-  box(x, h, z, 6+rnd()*8, .5+rnd()*2, 6+rnd()*8, 'stone');
-}
-// Left ridge area
-for(let i=0;i<4;i++){
-  const h = 1 + rnd()*3;
-  const x = (-70)+rnd()*15, z = (-25)+rnd()*15;
-  box(x, h, z, 5+rnd()*8, .5+rnd()*2, 5+rnd()*8, 'stone');
-}
+
 // Bouncy glowing mushrooms distributed across the map
 for(const [x,z] of[[15,15],[-18,22],[22,-24],[-24,-20],[0,45],[45,0],[-45,-45],[55,-15],[-15,55],[35,55],[-55,35]]){
   shape(new THREE.CylinderGeometry(.35,.45,.7,8),M.hide,x,.35,z);
