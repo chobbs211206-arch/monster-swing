@@ -109,6 +109,41 @@ for(const x of[-35,-28]) box(x,2,0,1.2,4,14,'stone'); box(-31.5,4.2,0,8,.7,14,'s
 for(const x of[25,38]) box(x,2.5,-3,2.2,5,2.2,'stone'); box(31.5,5,-3,10,.35,1.6,'bark');
 // Giant random rocks & hills
 for(let i=0;i<55;i++){const a=rnd()*6.28,r=18+rnd()*65,h=.8+rnd()*3.5;box(Math.cos(a)*r,h/2,Math.sin(a)*r,2+rnd()*4,h,2+rnd()*4,'stone');}
+
+// Subtle terrain variations: hills and dips for rough ground
+// Front-left hill area
+for(let i=0;i<8;i++){
+  const a=rnd()*6.28,r=12+rnd()*20,h=.5+rnd()*2;
+  const x=(-60)+rnd()*20, z=(-60)+rnd()*20;
+  box(x, h/2, z, 3+rnd()*5, h, 3+rnd()*5, 'stone');
+}
+// Front-right hill area
+for(let i=0;i<6;i++){
+  const a=rnd()*6.28,r=15+rnd()*25,h=.7+rnd()*2.5;
+  const x=(55)+rnd()*20, z=(-40)+rnd()*20;
+  box(x, h/2, z, 4+rnd()*6, h, 4+rnd()*6, 'stone');
+}
+// Central dip/depression (lower area for variety)
+const dipPositions = [
+  [-20, -20], [20, -20], [-20, 20], [20, 20],
+  [10, 10], [-10, -10], [30, -30], [-30, 30]
+];
+for(const [dx, dz] of dipPositions){
+  const h = .3 + rnd()*1.5;
+  box(dx, h/2, dz, 5+rnd()*8, h, 5+rnd()*8, 'stone');
+}
+// Right ridge area
+for(let i=0;i<5;i++){
+  const h = 1 + rnd()*3;
+  const x = 70 + rnd()*15, z = (25)+rnd()*15;
+  box(x, h, z, 6+rnd()*8, .5+rnd()*2, 6+rnd()*8, 'stone');
+}
+// Left ridge area
+for(let i=0;i<4;i++){
+  const h = 1 + rnd()*3;
+  const x = (-70)+rnd()*15, z = (-25)+rnd()*15;
+  box(x, h, z, 5+rnd()*8, .5+rnd()*2, 5+rnd()*8, 'stone');
+}
 // Bouncy glowing mushrooms distributed across the map
 for(const [x,z] of[[15,15],[-18,22],[22,-24],[-24,-20],[0,45],[45,0],[-45,-45],[55,-15],[-15,55],[35,55],[-55,35]]){
   shape(new THREE.CylinderGeometry(.35,.45,.7,8),M.hide,x,.35,z);
@@ -593,8 +628,8 @@ setInterval(()=>{
   sound(n*2,.5,'triangle',.04); if(beat%4===1) sound(n/2,1.6,'sine',.12);
 },420);
 
-// Computer on top of the tower
-box(3.9,3,-2.4,.8,.4,1.4,'stone'); box(0,3.9,-2.7,1.6,1.4,.3,'stone');
+// Computer on top of the tower (raised higher to avoid sinking into ground)
+box(3.9,5,-2.4,.8,.4,1.4,'stone'); box(0,5.9,-2.7,1.6,1.4,.3,'stone');
 const pc=document.createElement('canvas'); pc.width=640; pc.height=480;
 const pcTex=new THREE.CanvasTexture(pc);
 const screen=new THREE.Mesh(new THREE.PlaneGeometry(1.4,1.05),new THREE.MeshBasicMaterial({map:pcTex}));
