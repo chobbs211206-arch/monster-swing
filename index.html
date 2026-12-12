@@ -282,7 +282,7 @@ function say(t){
 // Networking
 let peer,hostConn,isHost=false,myId='solo',conns={},poses={};
 let st={phase:'wait',monster:null,alive:[],in:[],t:0,round:0,note:'Free roam: waiting for friends'};
-let room=()=>'mswing-'+($('code').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'')||'lobby');
+let room=()=>'mswing-'+(($('code')&&$('code').value)?$('code').value.trim().toLowerCase().replace(/[^a-z0-9]/g,''):'lobby');
 
 function connect(hosting){
   if(peer){try{peer.destroy();}catch(e){}}
@@ -310,7 +310,8 @@ function connect(hosting){
     if(mine!==peer) return;
     myId=id;
     if(hosting){
-      $('msg').textContent='Room open ('+$('code').value+'). Enter VR!';
+      let codeVal = ($('code')&&$('code').value)?$('code').value:'';
+      $('msg').textContent='Room open ('+codeVal+'). Enter VR!';
       return;
     }
     hostConn=peer.connect(room());
