@@ -344,19 +344,19 @@ function connect(hosting){
 let held=null, tear=null, was=[false,false], rips=0;
 let ragdolls=[], bloodPools=[], severedParts=[], punchCooldowns={}, playerHealth={}, playerHitCounts={}, playerHeadHits={}, lastPunchTime=0;
 
-// Gore sound effects (.wav files loaded from folder, with procedural fallback)
+// Gore sound effects (Custom .mp3 files loaded from folder, with procedural fallback)
 const soundFiles = {
-  wet_tear: new Audio('tear.wav'),
-  bone_snap: new Audio('bone.wav'),
-  punch_impact: new Audio('punch.wav'),
-  head_explode: new Audio('explode.wav'),
-  meat_thud: new Audio('punch.wav'),
-  blood_spray: new Audio('tear.wav'),
-  limb_tear: new Audio('tear.wav')
+  wet_tear: new Audio('tear.mp3'),
+  bone_snap: new Audio('bone.mp3'),
+  punch_impact: new Audio('punch.mp3'),
+  head_explode: new Audio('explode.mp3'),
+  meat_thud: new Audio('punch.mp3'),
+  blood_spray: new Audio('tear.mp3'),
+  limb_tear: new Audio('tear.mp3')
 };
 for(const k in soundFiles){
   soundFiles[k].preload = 'auto';
-  soundFiles[k].volume = 0.8;
+  soundFiles[k].volume = 0.85;
 }
 
 function goreSound(type){
