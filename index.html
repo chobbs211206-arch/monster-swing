@@ -344,32 +344,52 @@ function connect(hosting){
 let held=null, tear=null, was=[false,false], rips=0;
 let ragdolls=[], bloodPools=[], severedParts=[], punchCooldowns={}, playerHealth={}, playerHitCounts={}, playerHeadHits={}, lastPunchTime=0;
 
-// Gore sound effects (Custom .mp3 files loaded from folder, with procedural fallback)
-const soundFiles = {
-  wet_tear: new Audio('tear.mp3'),
-  bone_snap: new Audio('bone.mp3'),
-  punch_impact: new Audio('punch.mp3'),
-  head_explode: new Audio('explode.mp3'),
-  meat_thud: new Audio('punch.mp3'),
-  blood_spray: new Audio('tear.mp3'),
-  limb_tear: new Audio('tear.mp3')
-};
-for(const k in soundFiles){
-  soundFiles[k].preload = 'auto';
-  soundFiles[k].volume = 0.85;
+// Robust Web Audio Buffer Sound System (loads local MP3s into memory with procedural fallback)
+const soundBuffers = {};
+let sharedAudioCtx = null;
+
+async function preloadSoundBuffers() {
+  try {
+    sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const map = {
+      wet_tear: 'tear.mp3',
+      bone_snap: 'bone.mp3',
+      punch_impact: 'punch.mp3',
+      head_explode: 'explode.mp3',
+      meat_thud: 'punch.mp3',
+      blood_spray: 'tear.mp3',
+      limb_tear: 'tear.mp3'
+    };
+    for(const type in map) {
+      try {
+        const res = await fetch(map[type]);
+        const buf = await res.arrayBuffer();
+        const decoded = await sharedAudioCtx.decodeAudioData(buf);
+        soundBuffers[type] = decoded;
+      } catch(err) {
+        // File not found or CORS blocked - will use procedural fallback
+      }
+    }
+  } catch(e) {}
 }
+preloadSoundBuffers();
 
 function goreSound(type){
-  const s = soundFiles[type];
-  if(s){
-    const clone = s.cloneNode();
-    clone.volume = 0.85;
-    clone.play().then(() => {}).catch(() => {
-      playProceduralGore(type);
-    });
-  } else {
-    playProceduralGore(type);
+  const buffer = soundBuffers[type];
+  if(buffer) {
+    try {
+      if(!sharedAudioCtx) sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if(sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+      const src = sharedAudioCtx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(sharedAudioCtx.destination);
+      src.start(0);
+      return;
+    } catch(e) { console.error('Audio playback error:', e); }
   }
+  // Fallback to procedural synth if buffer isn't loaded or fails
+  console.log('Falling back to procedural gore sound:', type);
+  playProceduralGore(type);
 }
 
 function playProceduralGore(type){
