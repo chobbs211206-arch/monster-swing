@@ -348,22 +348,22 @@ let ragdolls=[], bloodPools=[], severedParts=[], punchCooldowns={}, playerHealth
 // Robust Web Audio Buffer Sound System (loads local MP3s into memory with procedural fallback)
 const soundBuffers = {};
 let sharedAudioCtx = null;
+const soundMap = {
+  wet_tear: 'tear.mp3',
+  bone_snap: 'bone.mp3',
+  punch_impact: 'punch.mp3',
+  head_explode: 'explode.mp3',
+  meat_thud: 'punch.mp3',
+  blood_spray: 'tear.mp3',
+  limb_tear: 'tear.mp3'
+};
 
 async function preloadSoundBuffers() {
   try {
     sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const map = {
-      wet_tear: 'tear.mp3',
-      bone_snap: 'bone.mp3',
-      punch_impact: 'punch.mp3',
-      head_explode: 'explode.mp3',
-      meat_thud: 'punch.mp3',
-      blood_spray: 'tear.mp3',
-      limb_tear: 'tear.mp3'
-    };
-    for(const type in map) {
+    for(const type in soundMap) {
       try {
-        const res = await fetch(map[type]);
+        const res = await fetch(soundMap[type]);
         const buf = await res.arrayBuffer();
         const decoded = await sharedAudioCtx.decodeAudioData(buf);
         soundBuffers[type] = decoded;
@@ -388,13 +388,22 @@ function goreSound(type){
       return;
     } catch(e) { console.error('Audio playback error:', e); }
   }
-  // Fallback to procedural synth if buffer isn't loaded or fails
+  // Fallback to HTMLAudio element if buffer not available
+  try {
+    const audioElem = new Audio(soundMap[type]);
+    audioElem.play();
+    console.log('Played sound via HTMLAudio fallback for', type);
+    return;
+  } catch(e) { console.error('HTMLAudio fallback error:', e); }
+  // Fallback to procedural synth if all else fails
   console.log('Falling back to procedural gore sound:', type);
+  if(!sharedAudioCtx) sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if(sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
   playProceduralGore(type);
 }
 
 function playProceduralGore(type){
-  if(!audio) return;
+  if(!audio){ audio=new (window.AudioContext || window.webkitAudioContext)(); }
   let t=audio.currentTime;
   let createNoise=dur=>{
     let bufSize=audio.sampleRate*dur, buf=audio.createBuffer(1,bufSize,audio.sampleRate), data=buf.getChannelData(0);
@@ -470,14 +479,14 @@ function grab(m,victims,lost){
   if(held&&(!grip[held.i]||!victims[held.id])){held=tear=null;return;}
   if(!held){
     for(let i of[0,1]) for(let id in victims)
-      if(!held&&fresh[i]&&hand[i].distanceTo(V(...victims[id].head).add(V(0,-.3,0)))<.75) held={id,i,stretch:0};
+      if(!held&&fresh[i]&&hand[i].distanceTo(V(...(victims[id]&&victims[id].head)?victims[id].head:[0,0,0]).add(V(0,-.3,0)))<.75) held={id,i,stretch:0};
     return;
   }
   let j=1-held.i, p=victims[held.id], l=lost[held.id]||{}, rel=hand[j].clone().sub(hand[held.i]);
   if(!grip[j]){tear=null;held.stretch=0;return;}
   if(!tear){
-    let head=V(...p.head), near=q=>hand[j].distanceTo(V(...q))<.35;
-    let part=hand[j].distanceTo(head)<.35?'head':!l.l&&near(p.l)?'l':!l.r&&near(p.r)?'r':hand[j].distanceTo(head.add(V(0,-.4,0)))<.6?'half':null;
+    let head=V(...(p&&p.head?p.head:[0,0,0])), near=q=>hand[j].distanceTo(V(...q))<.35;
+    let part=hand[j].distanceTo(head)<.35?'head':!l.l&&near(p?l.p:[0,0,0])?'l':!l.r&&near(p?l.r:[0,0,0])?'r':hand[j].distanceTo(head.add(V(0,-.4,0)))<.6?'half':null;
     if(part){
       tear={part,from:rel.clone(),stretchStart:rel.length()};
       held.stretch=0;
@@ -500,7 +509,7 @@ function checkPunches(m, victims, dt) {
   for (let id in victims) {
     if (id === st.monster) continue;
     let v = victims[id];
-    let headPos = V(...v.head);
+    let headPos = V(...(v&&v.head?v.head:[0,0,0]));
     for (let hi = 0; hi < 2; hi++) {
       let handPos = monsterHand[hi];
       let dist = handPos.distanceTo(headPos);
@@ -650,7 +659,7 @@ function push(p,r){
   }
   return total;
 }
-let world=v=>{rig.updateMatrixWorld(true);return rig.localToWorld(v.clone());};
+let world=v=>{if(!v) return rig.position.clone(); rig.updateMatrixWorld(true);return rig.localToWorld(v.clone());};
 let turned=false, lastRound=0;
 
 function move(dt,head){
@@ -719,7 +728,7 @@ $('vr').onclick=async()=>{
     session=s; frames=0;
     s.addEventListener('end',()=>setTimeout(()=>tell('Last VR run: frames '+frames+', draws '+renderer.info.render.calls+(lost?', graphics crashed':'')+(failed?', error: '+failed:', no game error')),300));
     await renderer.xr.setSession(s);
-    audio=audio||new AudioContext(); audio.resume();
+    audio.resume();
     rig.rotation.y=0; rig.position.set(0,11,14); camera.position.set(0,0,0); $('menu').hidden=true;
   }catch(e){
     if(session) session.end().catch(()=>{});
@@ -730,7 +739,7 @@ $('vr').onclick=async()=>{
 rig.position.set(0,11,14);
 
 let last=0,send=0;
-let audio, testing=false, beat=0, seen=0, dummyBack=0;
+let audio=new (window.AudioContext || window.webkitAudioContext)(), testing=false, beat=0, seen=0, dummyBack=0;
 function sound(f,dur,type='sine',vol=.15,end=f){
   if(!audio) return;
   let o=audio.createOscillator(), g=audio.createGain(), t=audio.currentTime;
