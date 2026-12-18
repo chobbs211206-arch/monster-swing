@@ -218,8 +218,7 @@ function avatar(){
   a.all=[a.head,a.torso,a.l,a.r,...a.arms]; scene.add(a.head,a.torso,a.l,a.r); return a;
 }
 function limb(o,p,q){
-  let d=q.clone().sub(p); o.position.copy(p).addScaledVector(d,.5);
-  o.scale.y=d.length()||.01; o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+  let d=(q&&q.clone)?q.clone():V(); if(p) d=d.sub(p); o.position.copy(o.position.addScaledVector(d,.5)); o.scale.y=d.length()||.01; o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize()||V(0,0,0));
 }
 function pose(a,p){
   p.lq=p.lq||[0,0,0,1]; p.rq=p.rq||[0,0,0,1]; p.c=p.c||[[0,0,0],[0,0,0]];
